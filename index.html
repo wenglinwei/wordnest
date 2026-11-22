@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.14 — English Learning</title>
+<title>WordNest V3.6.15 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -48,6 +48,16 @@ nav button.active .ico{background:#111;color:#fff}
 .meaning{line-height:1.75;color:#111;font-size:15px}
 .example{background:#f4f4f4;padding:16px 18px;border-radius:14px;margin-top:12px;line-height:1.7;font-size:15px}
 .tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.fxcanvas{position:fixed;inset:0;pointer-events:none;z-index:200}
+#doneFx{position:fixed;inset:0;background:rgba(255,255,255,.85);z-index:190;display:flex;align-items:center;justify-content:center}
+#doneFx .donebox{text-align:center}
+#doneFx svg circle{fill:none;stroke:#111;stroke-width:3;stroke-dasharray:214;stroke-dashoffset:214}
+#doneFx svg path{fill:none;stroke:#111;stroke-width:4.5;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:48;stroke-dashoffset:48}
+#doneFx.run svg circle{animation:drawStroke .55s ease forwards}
+#doneFx.run svg path{animation:drawStroke .4s ease .45s forwards}
+#doneFx.run .donebox{animation:donePop .45s ease}
+@keyframes drawStroke{to{stroke-dashoffset:0}}
+@keyframes donePop{0%{transform:scale(.82)}60%{transform:scale(1.05)}100%{transform:scale(1)}}
 .tokedit{font:inherit;font-weight:700;font-size:15px;padding:7px 10px;border:1.5px solid #111;border-radius:10px;background:#fff;color:#111;box-sizing:border-box}
 .tag{display:inline-block;background:#fff;border:1px solid #dcdcdc;color:#111;border-radius:999px;padding:7px 14px;font-size:13px;cursor:pointer}
 .actions{display:flex;gap:8px;margin-top:14px;flex-wrap:wrap}
@@ -110,7 +120,7 @@ footer{text-align:center;color:#9a9a9a;font-size:12px;margin-top:25px;line-heigh
 .senthl{font-weight:800;border-bottom:2.5px solid #111}
 .progress{height:6px;background:#e7e7e7;border-radius:99px;overflow:hidden;margin:10px 0}
 .progress i{display:block;height:100%;background:#111;border-radius:99px;transition:width .3s}
-.flipbtn{display:block;margin:14px auto 0;background:none;border:none;font-size:13.5px;font-weight:700;color:#111;cursor:pointer;padding:6px 10px}
+.flipbtn{display:block;margin:16px auto 0;background:#111;border:none;font-size:15px;font-weight:700;color:#fff;cursor:pointer;padding:12px 38px;border-radius:999px}
 .grades{display:flex;gap:9px;margin-top:16px}
 .grades button{flex:1;padding:11px 0 9px;border-radius:999px;border:1.5px solid #d9d9d9;background:#fff;font-size:14.5px;font-weight:700;cursor:pointer;color:#111}
 .grades button:active{background:#111;color:#fff;border-color:#111}
@@ -162,6 +172,7 @@ footer{text-align:center;color:#9a9a9a;font-size:12px;margin-top:25px;line-heigh
 .tok.sel{background:#d9d9d9;font-weight:700}
 .tok.pre{background:#e6e6e6;font-weight:700}
 .captext{background:#fff;border:1px solid #e3e3e3;border-radius:16px;padding:16px;margin-top:10px;line-height:2}
+.captext{touch-action:none}
 .capgrp{padding:12px 2px;border-bottom:1px solid #ececec}
 .capgrp .caprow{display:flex;gap:10px;align-items:flex-start}
 .capgrp .w{font-weight:700;font-size:14.5px;flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.5}
@@ -301,7 +312,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.14 · 数据存本机</footer>
+<footer>WordNest V3.6.15 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -357,7 +368,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 <div class="mock-card"><div style="font-size:13.5px;line-height:1.8">He took the <span style="border-bottom:2px solid #111;padding:0 14px">&nbsp;</span> and spoke first.</div>
 <div class="mock-btns"><div class="mock-btn">跟读</div><div class="mock-btn">挖空手写</div></div></div>
 <div style="font-size:12.5px;line-height:1.8;margin-top:11px"><b>跟读</b> <span style="color:#666">听原音 → 自己读一遍 → 回放自评</span></div>
-<div style="font-size:12.5px;line-height:1.8"><b>挖空手写</b> <span style="color:#666">词被挖掉，手写填回去 → 核对</span></div>
+<div style="font-size:12.5px;line-height:1.8"><b>挖空手写</b> <span style="color:#666">词被挖掉，手写填回去</span></div>
 <div class="mock-grades"><div class="mock-grade">重来</div><div class="mock-grade">困难</div><div class="mock-grade">良好</div><div class="mock-grade">简单</div></div>
 <div class="pnav"><span class="pi"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20.5 20.5L16.7 16.7"/></svg></span><span class="pi"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13.5" r="3.6"/></svg></span><span class="pi on"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3.5l2.5 5.3 5.8.7-4.3 4 1.1 5.7L12 16.4l-5.1 2.8L8 13.5 3.7 9.5l5.8-.7z"/></svg><span class="pbadge">3</span></span></div>
 </div>
@@ -367,6 +378,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 <div class="wctrl"><button class="skipbtn" id="welcomeSkip">跳过</button><button class="skipbtn hidden" id="wPrev">上一步</button><div class="wdots" id="wDots"></div><button id="wNext">下一步</button></div>
 </div>
 <div id="toast" class="toast"></div>
+<div id="doneFx" class="hidden"><div class="donebox"><svg width="96" height="96" viewBox="0 0 80 80"><circle cx="40" cy="40" r="34"/><path d="M26 41 l10 10 l19 -21"/></svg><div id="doneFxText" style="font-size:16.5px;font-weight:800;margin-top:12px"></div></div></div>
 
 <script>
 "use strict";
@@ -546,40 +558,66 @@ function speak(text, audioUrl){
   if(audioUrl){
     try{
       if(currentAudio){ currentAudio.pause(); }
-      currentAudio = new Audio(audioUrl);
-      currentAudio.onerror = ()=> speakTTS(text);
-      currentAudio.play().catch(()=> speakTTS(text));
+      const au = new Audio(audioUrl); currentAudio = au;
+      let fell = false;
+      const fb = () => { if(fell) return; fell = true; try{ au.pause(); }catch(e){} speakTTS(text); };
+      au.onerror = fb;
+      const to = setTimeout(fb, 1500); /* a hung audio URL must not eat the tap */
+      au.onplaying = () => clearTimeout(to);
+      au.play().catch(fb);
       return;
     }catch(e){ /* fall through */ }
   }
   speakTTS(text);
 }
 function autoSpeakOn(){ try{ return localStorage.getItem("wordnest_autospeak") !== "0"; }catch(e){ return true; } }
+function pickEnVoice(){
+  if(!("speechSynthesis" in window)) return null;
+  const vs = speechSynthesis.getVoices().filter(x => /^en[-_]/i.test(x.lang));
+  if(!vs.length) return null;
+  const score = v => {
+    let s = 0; const n = (v.name || "").toLowerCase();
+    if(/zarvox|bubbles|trinoids|hysterical|pipe organ|whisper|boing|cellos|deranged|good news|bad news|jester|superstar|wobble|albert|fred|junior|ralph|bells/.test(n)) s -= 50;
+    if(v.localService) s += 10; /* network voices are a classic silent-failure source */
+    if(/samantha/.test(n)) s += 40;
+    if(/google us english/.test(n)) s += 35;
+    if(/enhanced|premium|neural|natural/.test(n)) s += 25;
+    if(/^en[-_]us/i.test(v.lang)) s += 8; else if(/^en[-_]gb/i.test(v.lang)) s += 4;
+    if(v.default) s += 2;
+    return s;
+  };
+  return vs.slice().sort((a, b) => score(b) - score(a))[0];
+}
 function speakTTS(text){
   if(!("speechSynthesis" in window)){ toast("这个浏览器不支持语音朗读"); return; }
-  try{ speechSynthesis.resume(); }catch(e){} /* iOS leaves it paused sometimes */
-  speechSynthesis.cancel();
+  const synth = speechSynthesis;
+  try{ synth.resume(); }catch(e){}
+  const words = String(text).trim().split(/\s+/).length;
   const make = () => {
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = "en-US"; u.rate = 0.92;
-    const v = speechSynthesis.getVoices().filter(x => /^en[-_]/i.test(x.lang));
-    if(v.length) u.voice = v[0];
+    u.lang = "en-US";
+    u.rate = words > 6 ? 0.88 : 0.95; /* sentences a touch slower, less mechanical */
+    const v = pickEnVoice(); if(v) u.voice = v;
     return u;
   };
+  let attempt = 0;
   const doSpeak = () => {
-    speechSynthesis.speak(make());
-    /* iOS occasionally drops an utterance silently — if nothing is
-       speaking shortly after, submit it once more. */
-    setTimeout(()=>{ try{
-      if(!speechSynthesis.speaking && !speechSynthesis.pending){
-        speechSynthesis.resume(); speechSynthesis.speak(make());
-      } }catch(e){} }, 700);
+    attempt++;
+    let started = false;
+    const u = make();
+    u.onstart = () => { started = true; };
+    try{ if(synth.speaking || synth.pending) synth.cancel(); }catch(e){}
+    try{ synth.resume(); }catch(e){}
+    synth.speak(u);
+    /* iOS sometimes swallows an utterance without ever starting it; if no
+       onstart lands, cancel and submit once more. */
+    setTimeout(() => { if(!started && attempt < 2){ try{ synth.cancel(); }catch(e){} doSpeak(); } }, 900);
   };
-  if(speechSynthesis.getVoices().length) doSpeak();
+  if(synth.getVoices().length) doSpeak();
   else{
     let done = false;
-    const h = ()=>{ if(done) return; done = true; doSpeak(); };
-    try{ speechSynthesis.addEventListener("voiceschanged", h, {once: true}); }catch(e){}
+    const h = () => { if(done) return; done = true; doSpeak(); };
+    try{ synth.addEventListener("voiceschanged", h, {once: true}); }catch(e){}
     setTimeout(h, 350);
   }
 }
@@ -667,7 +705,7 @@ function morphExplain(w){
   if(preTxt) parts.push(preTxt);
   if(rootTxt) parts.push(rootTxt);
   if(sufNote) parts.push(sufNote);
-  if(rootTxt || (preTxt && sufNote)) return parts.join(" ＋ ") + " —— 这个词就是这样拼合出来的。";
+  if(rootTxt || (preTxt && sufNote)) return parts.join(" ＋ ");
   return "";
 }
 function etymologyFor(term, lemma){
@@ -778,16 +816,11 @@ async function dictHasWord(word){
   }catch(e){ return false; }
 }
 async function fetchFamily(term, lemma, dictSynonyms){
-  const jobs = [datamuseWords("sl=" + encodeURIComponent(term) + "&max=6")];
-  const variants = spellingVariants(term).slice(0, 12);
-  variants.forEach(v => jobs.push(datamuseWords("sp=" + encodeURIComponent(v) + "&max=1")));
-  const results = await Promise.all(jobs);
-  const slRaw = (results[0] || []).slice(0, 5);
-  const slOk = await Promise.all(slRaw.map(x => dictHasWord(String(x).toLowerCase())));
-  const soundLike = slRaw.filter((x, i) => slOk[i]);
-  const spelling = [];
-  variants.forEach((v, i) => { if((results[i+1]||[]).some(w => w.toLowerCase() === v)) spelling.push(v); });
-  return mergeFamily([[lemma && lemma !== term ? lemma : ""], dictSynonyms || [], soundLike, spelling], term, 8);
+  /* Relatives must earn their place: the lemma (family head) and the
+     dictionary's own synonyms. Datamuse sounds-like / spelling look-alikes
+     produced transliterated junk (sheol -> seol / shol / shel); gone. If
+     nothing qualifies, the section simply does not appear. */
+  return mergeFamily([[lemma && lemma !== term ? lemma : ""], dictSynonyms || []], term, 8);
 }
 const TRAD_MAP = {"們":"们","個":"个","這":"这","為":"为","麼":"么","麽":"么","頭":"头","轡":"辔","馬":"马","車":"车","門":"门","開":"开","關":"关","時":"时","間":"间","會":"会","國":"国","學":"学","語":"语","說":"说","話":"话","認":"认","識":"识","讓":"让","過":"过","進":"进","還":"还","來":"来","長":"长","發":"发","現":"现","對":"对","應":"应","變":"变","點":"点","線":"线","電":"电","風":"风","雲":"云","愛":"爱","樂":"乐","聽":"听","寫":"写","讀":"读","買":"买","賣":"卖","錢":"钱","貴":"贵","輕":"轻","遠":"远","邊":"边","裡":"里","後":"后","從":"从","誰":"谁","麼":"么"};
 const TRAD_RE = new RegExp("[" + Object.keys(TRAD_MAP).join("") + "]", "g");
@@ -973,13 +1006,31 @@ function speakBtn(text, audio){
   return '<button class="speakbtn" data-action="speak" data-text="' + escapeHtml(text) +
     '" data-audio="' + escapeHtml(audio||"") + '" title="发音" aria-label="发音">' + SPEAK_SVG + '</button>';
 }
-function glossedFamily(d){
+function levDist(a, b){
+  const m = a.length, n = b.length;
+  if(Math.abs(m - n) > 2) return 3;
+  const dp = Array.from({length: m + 1}, (_, i) => [i].concat(new Array(n).fill(0)));
+  for(let j = 1; j <= n; j++) dp[0][j] = j;
+  for(let i = 1; i <= m; i++) for(let j = 1; j <= n; j++)
+    dp[i][j] = Math.min(dp[i-1][j] + 1, dp[i][j-1] + 1, dp[i-1][j-1] + (a[i-1] === b[j-1] ? 0 : 1));
+  return dp[m][n];
+}
+function glossedFamily(d, term){
   const g = (d && d.familyGloss) || {};
-  return ((d && d.family) || []).filter(x => g[x]);
+  const t = String(term || "").toLowerCase();
+  const syns = ((d && d.synonyms) || []).map(x => String(x).toLowerCase());
+  return ((d && d.family) || []).filter(x => {
+    if(!g[x]) return false;
+    const xl = String(x).toLowerCase();
+    if(d.lemma && xl === String(d.lemma).toLowerCase()) return true;
+    if(syns.indexOf(xl) >= 0) return true;
+    /* Cards saved by older versions can carry look-alike junk relatives. */
+    return levDist(t, xl) > 2;
+  });
 }
 function detailHtml(term, d, gid){
   const gloss = d.familyGloss || {};
-  const famWords = glossedFamily(d);
+  const famWords = glossedFamily(d, term);
   const fam = famWords.map(x =>
     '<span class="tag" data-action="lookup" data-term="' + escapeHtml(x) + '">' + escapeHtml(x) +
     '<span class="gl"> · ' + escapeHtml(gloss[x]) + '</span></span>').join("");
@@ -1073,15 +1124,24 @@ async function search(termArg){
   if(!term){ toast("输入一个词，或拍照、粘贴"); return; }
   const fromInput = typeof termArg !== "string";
   const rawInput = fromInput ? document.getElementById("q").value : termArg;
-  if(fromInput && !hasCJK(rawInput) && rawInput.trim().split(/\s+/).filter(Boolean).length >= 4){
-    const toks = buildTextTokens(rawInput.trim()).filter(t => /[A-Za-z]/.test(t.raw));
-    if(toks.length >= 4){
-      const cp = document.getElementById("capturePanel");
-      cp.classList.remove("hidden");
-      setupCapture(document.getElementById("captureArea"), toks, "paste");
-      switchTab("capture");
-      scrollToEl(cp);
-      return;
+  if(fromInput && !hasCJK(rawInput)){
+    const wordsIn = rawInput.trim().split(/\s+/).filter(Boolean);
+    if(wordsIn.length >= 4){
+      if(wordsIn.length <= 12 && splitSentenceRanges(rawInput.trim()).length <= 1){
+        /* One typed sentence means "keep this sentence": it becomes a
+           single sentence card directly, like a short phrase lookup. */
+        term = rawInput.trim().replace(/\s+/g, " ");
+      }else{
+        const toks = buildTextTokens(rawInput.trim()).filter(t => /[A-Za-z]/.test(t.raw));
+        if(toks.length >= 4){
+          const cp = document.getElementById("capturePanel");
+          cp.classList.remove("hidden");
+          setupCapture(document.getElementById("captureArea"), toks, "paste");
+          switchTab("capture");
+          scrollToEl(cp);
+          return;
+        }
+      }
     }
   }
   if(hasCJK(term)){
@@ -1255,7 +1315,6 @@ function nextCard(){
         ' 张</b>没复习完（含新词和没记住的），点下方「继续复习」接着来。</div>' : '') +
       '<div class="actions"><button data-action="start-review">继续复习</button>' +
       '<button class="secondary" data-action="goto-search">去查新词</button>' +
-      (undoState && undoState.sessionRef === session ? '<button class="secondary" data-action="undo-grade">↩ 撤销上一张评分</button>' : '') +
       '</div></div>';
     session = null; renderGradeBar(); refreshAll(); return;
   }
@@ -1308,7 +1367,7 @@ function renderCardFront(){
     '<button class="flipbtn" data-action="show-answer">看释义</button>' +
     '<div class="modes"><button class="modebtn" data-action="mode-speak">跟读</button>' +
     '<button class="modebtn" data-action="mode-cloze">挖空手写</button></div>' +
-    (undoState && undoState.sessionRef === session ? '<div class="actions"><button class="secondary" data-action="undo-grade">↩ 撤销上一张评分</button></div>' : '');
+    '';
   renderGradeBar();
   if(autoSpeakOn()){ try{ speak(term, d.audio); }catch(e){} }
 }
@@ -1341,6 +1400,37 @@ function renderCardBack(){
   if(d.example && !d.exampleZh) enrichExampleZh(term);
   renderGradeBar();
 }
+function celebrate(){
+  try{
+    const cv = document.createElement("canvas"); cv.className = "fxcanvas";
+    document.body.appendChild(cv);
+    const ctx = cv.getContext("2d");
+    if(!ctx){ cv.remove(); return; }
+    cv.width = window.innerWidth; cv.height = window.innerHeight;
+    const cx = cv.width / 2, cy = cv.height * 0.42, ps = [];
+    for(let i = 0; i < 80; i++){
+      const a = Math.random() * Math.PI * 2, sp = 2.4 + Math.random() * 6;
+      ps.push({x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 2.4,
+        life: 1, decay: 0.010 + Math.random() * 0.013, r: 1.8 + Math.random() * 2.8,
+        dark: Math.random() < 0.45});
+    }
+    const t0 = performance.now();
+    const frame = now => {
+      ctx.clearRect(0, 0, cv.width, cv.height);
+      let alive = false;
+      ps.forEach(p => {
+        if(p.life <= 0) return; alive = true;
+        p.x += p.vx; p.y += p.vy; p.vy += 0.085; p.vx *= 0.99; p.life -= p.decay;
+        ctx.globalAlpha = Math.max(0, p.life);
+        ctx.fillStyle = p.dark ? "#111" : "#a3a3a3";
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill();
+      });
+      ctx.globalAlpha = 1;
+      if(alive && now - t0 < 2400) requestAnimationFrame(frame); else cv.remove();
+    };
+    requestAnimationFrame(frame);
+  }catch(e){}
+}
 function gradeCurrent(grade){
   if(!session || !session.current) return;
   const term = session.current;
@@ -1353,6 +1443,7 @@ function gradeCurrent(grade){
     statsBefore: Object.assign({}, session.stats), doneBefore: session.done, totalBefore: session.total};
   applyGrade(card, grade); saveLib(lib);
   session.stats[grade]++; session.done++;
+  if(grade === "easy") celebrate();
   const ds = loadDayStats(); ds.done++;
   if(grade === "good" || grade === "easy") ds.mastered++;
   if(grade === "again") ds.failed++;
@@ -1535,7 +1626,7 @@ async function runOCR(){
     tokens.forEach(t => { t.selected = true; });
     status.textContent = "识别完成：共 " + tokens.length + " 个词，已全部选中" +
       (ignored ? "，已忽略 " + ignored + " 个碎片" : "") +
-      "。点词取消不要的，长按某个词可以改字；同行连选合成一张短语卡。";
+      "。点词或划过取消不要的，长按某个词可以改字；同行连选合成一张短语卡。";
     setupCapture(out, tokens, "photo");
   }catch(err){
     status.textContent = String(err && err.message || err);
@@ -1714,6 +1805,24 @@ document.addEventListener("pointermove", e => {
 ["pointerup", "pointercancel"].forEach(ev => document.addEventListener(ev, () => {
   if(tokPressTimer){ clearTimeout(tokPressTimer); tokPressTimer = null; }
 }, {passive: true}));
+let doneFxTimer = null, doneFxCb = null;
+function showDoneFx(n, cb){
+  const fx = document.getElementById("doneFx");
+  if(!fx){ if(cb) cb(); return; }
+  document.getElementById("doneFxText").textContent = "已生成 " + n + " 张闪卡";
+  fx.classList.remove("hidden"); fx.classList.remove("run");
+  void fx.offsetWidth; /* restart the stroke animation */
+  fx.classList.add("run");
+  doneFxCb = cb || null;
+  if(doneFxTimer) clearTimeout(doneFxTimer);
+  doneFxTimer = setTimeout(hideDoneFx, 1400);
+}
+function hideDoneFx(){
+  const fx = document.getElementById("doneFx"); if(fx) fx.classList.add("hidden");
+  if(doneFxTimer){ clearTimeout(doneFxTimer); doneFxTimer = null; }
+  const cb = doneFxCb; doneFxCb = null; if(cb) cb();
+}
+document.getElementById("doneFx").addEventListener("click", hideDoneFx);
 function startTokEdit(i){
   if(!captureState || !captureState.tokens[i]) return;
   captureState.editing = i;
@@ -1733,6 +1842,30 @@ function commitTokEdit(inp){
   }
   renderCapture();
 }
+/* Swipe across the chips to strike the unwanted ones in one pass
+   (tap-by-tap removal was too slow once everything starts selected). */
+let swipeState = null;
+document.addEventListener("pointerdown", e => {
+  const sp = e.target && e.target.closest ? e.target.closest('.tok[data-action="cap-tok"]') : null;
+  swipeState = sp ? {moved: false, dirty: false} : null;
+});
+document.addEventListener("pointermove", e => {
+  if(!swipeState || !captureState) return;
+  if(Math.abs(e.clientX - tokPressX) > 12 || Math.abs(e.clientY - tokPressY) > 12) swipeState.moved = true;
+  if(!swipeState.moved) return;
+  const el = document.elementFromPoint ? document.elementFromPoint(e.clientX, e.clientY) : null;
+  const sp = el && el.closest ? el.closest('.tok[data-action="cap-tok"]') : null;
+  if(!sp) return;
+  const tk = captureState.tokens[+sp.dataset.i];
+  if(tk && tk.selected){ tk.selected = false; sp.classList.remove("sel"); swipeState.dirty = true; }
+}, {passive: true});
+["pointerup", "pointercancel"].forEach(ev => document.addEventListener(ev, () => {
+  if(swipeState && swipeState.moved && swipeState.dirty){
+    tokSuppressClickUntil = Date.now() + 350;
+    renderCapture();
+  }
+  swipeState = null;
+}, {passive: true}));
 document.addEventListener("keydown", e => {
   if(!e.target || !e.target.classList || !e.target.classList.contains("tokedit")) return;
   if(e.key === "Enter"){ e.preventDefault(); commitTokEdit(e.target); }
@@ -1779,6 +1912,7 @@ function renderCapGroups(){
     const zh = (tr === undefined || tr === null) ? '翻译中…'
       : (tr ? escapeHtml(tr) : '（暂无翻译，确认后会再查）');
     return '<div class="capgrp"><div class="caprow"><span class="w">' + escapeHtml(g.text) + '</span>' +
+      '<button class="speakbtn" data-action="speak" data-text="' + escapeHtml(g.text) + '" aria-label="朗读">' + SPEAK_SVG + '</button>' +
       (g.indices.length > 1 ? '<button class="secondary" style="flex:none;padding:8px 14px" data-action="cap-split" data-start="' + g.start + '">拆开</button>' : '') +
       '</div>' +
       '<span class="g">' + zh +
@@ -1998,12 +2132,8 @@ function openMode(kind){
     if(cz) modeState.target = cz.target;
     panel.innerHTML = '<div class="panel">' +
       (cz ? '<div style="font-size:16.5px;line-height:1.8">' + cz.html + '</div>' +
-        '<div class="small" style="margin-top:10px">在下面手写空格里缺的词，写完点「核对」</div>' +
-        '<canvas id="pad" style="margin-top:10px"></canvas>' +
-        '<div style="display:flex;gap:9px;margin-top:14px;align-items:center">' +
-        '<button class="pillbtn ghost" data-action="mode-clear">清除</button>' +
-        '<button class="pillbtn" data-action="mode-check">核对</button>' +
-        '<span class="cloze-ans" id="clozeAns"></span></div>' 
+        '<div class="small" style="margin-top:10px">在下面手写缺的词</div>' +
+        '<canvas id="pad" style="margin-top:10px"></canvas>'
       : '<div class="meaning">这张卡的例句里没有出现卡面词，挖空暂不可用。</div>') +
       '</div>';
     if(cz) initPad();
@@ -2144,15 +2274,6 @@ document.addEventListener("click", e => {
     document.querySelectorAll(".face").forEach(f => f.classList.remove("on"));
     el.classList.add("on");
   }
-  else if(a === "mode-clear"){
-    const cv = document.getElementById("pad");
-    if(cv && padCtx) padCtx.clearRect(0, 0, cv.width, cv.height);
-    const ca = document.getElementById("clozeAns"); if(ca) ca.textContent = "";
-  }
-  else if(a === "mode-check"){
-    const ca = document.getElementById("clozeAns");
-    if(ca && modeState) ca.textContent = modeState.target || "";
-  }
   else if(a === "lookup-term"){
     const t = el.dataset.term;
     if(t){ document.getElementById("q").value = t; switchTab("search"); search(t); }
@@ -2204,8 +2325,7 @@ document.addEventListener("click", e => {
       const doneKind = captureState ? captureState.kind : "photo";
       closeCaptureTask();
       refreshAll();
-      toast("已生成 " + terms.length + " 张闪卡，已加入复习队列");
-      if(doneKind === "photo") showSrcPop();
+      showDoneFx(terms.length, () => { if(doneKind === "photo") showSrcPop(); });
       (async () => {
         let done = 0;
         const enrichOne = async (term) => {
@@ -2265,7 +2385,12 @@ document.querySelectorAll("#moreMenu button").forEach(b =>
   }));
 document.getElementById("searchBtn").addEventListener("click", ()=> search());
 document.getElementById("q").addEventListener("keydown", e => { if(e.key === "Enter") search(); });
-document.getElementById("q").addEventListener("focus", ()=>{ histWanted = true; renderHistory(); });
+function clearSearchedBox(){
+  const q = document.getElementById("q");
+  if(q.classList.contains("searched")){ q.value = ""; q.classList.remove("searched"); }
+}
+document.getElementById("q").addEventListener("focus", ()=>{ clearSearchedBox(); histWanted = true; renderHistory(); });
+document.getElementById("q").addEventListener("click", clearSearchedBox);
 document.getElementById("q").addEventListener("blur", ()=>{ setTimeout(()=>{ histWanted = false; renderHistory(); }, 250); });
 document.getElementById("q").addEventListener("input", e => { e.target.classList.remove("searched"); });
 document.getElementById("micBtn").addEventListener("click", startVoice);
