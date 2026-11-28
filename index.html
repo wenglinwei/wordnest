@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.15 — English Learning</title>
+<title>WordNest V3.6.16 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -42,11 +42,18 @@ nav button.active .ico{background:#111;color:#fff}
 .card{background:#fff;border:1px solid #ececec;border-radius:16px;padding:18px;margin:12px 0}
 .detail{padding:4px 2px}
 .word{font-size:34px;font-weight:800;margin:0 0 5px;word-break:break-word;letter-spacing:-.01em}
-.pos{color:#111;font-weight:700;font-size:14px}
+.pos{color:#111;font-weight:800;font-size:19px;margin-top:16px;letter-spacing:.01em}
+.senses{margin-top:6px}
+.sense{display:flex;gap:11px;margin-top:11px;line-height:1.7;font-size:15.5px}
+.snum{font-weight:800;flex:none;min-width:17px}
+.spos{font-weight:700;color:#6a6a6a;margin-right:8px}
+.gw{cursor:pointer;border-radius:4px}
+.gw:active{background:#e6e6e6}
+#glossPop{position:fixed;z-index:180;background:#111;color:#fff;border-radius:12px;padding:10px 14px;font-size:14.5px;line-height:1.5;max-width:78vw;box-shadow:0 8px 24px rgba(0,0,0,.25)}
 .phonetic{color:#8a8a8a;font-size:14px;font-weight:400}
-.zh{font-size:15px;font-weight:700;margin:12px 0 4px;line-height:1.75}
+.zh{font-size:17px;font-weight:800;margin:12px 0 4px;line-height:1.7}
 .meaning{line-height:1.75;color:#111;font-size:15px}
-.example{background:#f4f4f4;padding:16px 18px;border-radius:14px;margin-top:12px;line-height:1.7;font-size:15px}
+.example{background:#f4f4f4;padding:16px 18px;border-radius:14px;border-left:3px solid #111;margin-top:12px;line-height:1.7;font-size:15px}
 .tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .fxcanvas{position:fixed;inset:0;pointer-events:none;z-index:200}
 #doneFx{position:fixed;inset:0;background:rgba(255,255,255,.85);z-index:190;display:flex;align-items:center;justify-content:center}
@@ -117,7 +124,7 @@ footer{text-align:center;color:#9a9a9a;font-size:12px;margin-top:25px;line-heigh
 .fc .hint{color:#8a8a8a;font-size:12.5px;margin-top:14px}
 .revcard{background:#f5f5f5;border:1px solid #e7e7e7;border-radius:20px}
 .sent{font-size:17px;line-height:1.85;text-align:left}
-.senthl{font-weight:800;border-bottom:2.5px solid #111}
+.senthl{font-weight:800}
 .progress{height:6px;background:#e7e7e7;border-radius:99px;overflow:hidden;margin:10px 0}
 .progress i{display:block;height:100%;background:#111;border-radius:99px;transition:width .3s}
 .flipbtn{display:block;margin:16px auto 0;background:#111;border:none;font-size:15px;font-weight:700;color:#fff;cursor:pointer;padding:12px 38px;border-radius:999px}
@@ -312,7 +319,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.15 · 数据存本机</footer>
+<footer>WordNest V3.6.16 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -378,6 +385,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 <div class="wctrl"><button class="skipbtn" id="welcomeSkip">跳过</button><button class="skipbtn hidden" id="wPrev">上一步</button><div class="wdots" id="wDots"></div><button id="wNext">下一步</button></div>
 </div>
 <div id="toast" class="toast"></div>
+<div id="glossPop" class="hidden"></div>
 <div id="doneFx" class="hidden"><div class="donebox"><svg width="96" height="96" viewBox="0 0 80 80"><circle cx="40" cy="40" r="34"/><path d="M26 41 l10 10 l19 -21"/></svg><div id="doneFxText" style="font-size:16.5px;font-weight:800;margin-top:12px"></div></div></div>
 
 <script>
@@ -745,10 +753,13 @@ async function fetchT(url, ms){
   try{ return await fetch(url, ctl ? {signal: ctl.signal} : {}); }
   finally{ if(timer) clearTimeout(timer); }
 }
+let dictUnreachable = false; /* set by fetchDictEntry: server never answered at all */
 async function fetchDictEntry(word){
+  let gotResponse = false;
   for(let attempt = 0; attempt < 2; attempt++){
     try{
       const r = await fetchT("https://api.dictionaryapi.dev/api/v2/entries/en/" + encodeURIComponent(word), 6000);
+      gotResponse = true;
       if(r.ok){
         const j = await r.json();
         const entries = Array.isArray(j) ? j : (j ? [j] : []);
@@ -799,6 +810,7 @@ async function fetchDictEntry(word){
       }
     }catch(err){ /* retry once */ }
   }
+  dictUnreachable = !gotResponse;
   return null;
 }
 async function datamuseWords(query){
@@ -825,9 +837,15 @@ async function fetchFamily(term, lemma, dictSynonyms){
 const TRAD_MAP = {"們":"们","個":"个","這":"这","為":"为","麼":"么","麽":"么","頭":"头","轡":"辔","馬":"马","車":"车","門":"门","開":"开","關":"关","時":"时","間":"间","會":"会","國":"国","學":"学","語":"语","說":"说","話":"话","認":"认","識":"识","讓":"让","過":"过","進":"进","還":"还","來":"来","長":"长","發":"发","現":"现","對":"对","應":"应","變":"变","點":"点","線":"线","電":"电","風":"风","雲":"云","愛":"爱","樂":"乐","聽":"听","寫":"写","讀":"读","買":"买","賣":"卖","錢":"钱","貴":"贵","輕":"轻","遠":"远","邊":"边","裡":"里","後":"后","從":"从","誰":"谁","麼":"么"};
 const TRAD_RE = new RegExp("[" + Object.keys(TRAD_MAP).join("") + "]", "g");
 function toSimplified(s){ return String(s || "").replace(TRAD_RE, ch => TRAD_MAP[ch] || ch); }
+function stripTags(s){ return String(s == null ? "" : s).replace(/<[^>]*>/g, "").trim(); }
+function cleanRootText(s){
+  /* Older cards stored the morpheme note WITH its filler tail
+     ("—— 这个词就是这样拼合出来的。"); strip it wherever it renders. */
+  return String(s || "").replace(/这个词就是这样[^。]*。?/g, "").replace(/[\s—–-]+$/g, "").trim();
+}
 function cleanTranslation(t){
   if(!t) return "";
-  let s = String(t);
+  let s = String(t).replace(/<[^>]*>/g, "");
   if(/MYMEMORY WARNING|AVAILABLE FREE TRANSLATIONS|QUERY LENGTH LIMIT|INVALID EMAIL/i.test(s)) return "";
   s = s.replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'")
     .replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&").trim();
@@ -1028,6 +1046,18 @@ function glossedFamily(d, term){
     return levDist(t, xl) > 2;
   });
 }
+function sensesHtml(d){
+  const items = [];
+  if(d.meaning) items.push({pos: d.pos || "", def: d.meaning});
+  (d.senses || []).forEach(s => { if(s.def && s.def !== d.meaning) items.push(s); });
+  const list = items.slice(0, 4);
+  if(!list.length) return "";
+  if(list.length === 1) return '<div class="meaning">' + escapeHtml(list[0].def) + '</div>';
+  return '<div class="senses">' + list.map((s, i) =>
+    '<div class="sense"><span class="snum">' + (i + 1) + '</span><span class="sbody">' +
+    (s.pos ? '<span class="spos">' + escapeHtml(s.pos) + '</span>' : '') +
+    escapeHtml(s.def) + '</span></div>').join("") + '</div>';
+}
 function detailHtml(term, d, gid){
   const gloss = d.familyGloss || {};
   const famWords = glossedFamily(d, term);
@@ -1036,9 +1066,9 @@ function detailHtml(term, d, gid){
     '<span class="gl"> · ' + escapeHtml(gloss[x]) + '</span></span>').join("");
   const singleW = !/\s/.test(term);
   const lemmaW = String(d.lemma || term).toLowerCase();
-  let morphText = singleW ? morphExplain(lemmaW) : "";
+  let morphText = singleW ? cleanRootText(morphExplain(lemmaW)) : "";
   let etymText = ETYM[String(term).toLowerCase()] || ETYM[lemmaW] || "";
-  const rootStr = d.root || "";
+  const rootStr = cleanRootText(d.root || "");
   if(rootStr && rootStr !== morphText && !etymText) etymText = rootStr;
   if(!morphText && !etymText && rootStr) morphText = rootStr;
   if(etymText && etymText === morphText) etymText = "";
@@ -1048,11 +1078,8 @@ function detailHtml(term, d, gid){
     '<div style="display:flex;align-items:center;margin-top:2px">' +
     (d.phonetic ? '<span class="phonetic">' + escapeHtml(sanitizePhonetic(d.phonetic)) + '</span>' : '') + speakBtn(term, d.audio) + '</div>' +
     (d.pos ? '<div class="pos" style="margin-top:10px">' + escapeHtml(d.pos) + '</div>' : '') +
-    (d.zh ? '<div class="zh">' + escapeHtml(d.zh) + '</div>' : '') +
-    (d.meaning ? '<div class="meaning">' + escapeHtml(d.meaning) + '</div>' : '') +
-    ((d.senses && d.senses.length > 1) ? '<div class="meaning" style="margin-top:6px;font-size:14px">' +
-      d.senses.filter(s => s.def && s.def !== d.meaning).slice(0, 3).map(s =>
-        escapeHtml(s.pos) + ' · ' + escapeHtml(s.def)).join('<br>') + '</div>' : '') +
+    (d.zh ? '<div class="zh">' + escapeHtml(stripTags(d.zh)) + '</div>' : '') +
+    sensesHtml(d) +
     ((d.contextWords && d.contextWords.length) ? '<div class="example">同批选词：' +
       d.contextWords.map(w => '<span class="tag" data-action="lookup-term" data-term="' + escapeHtml(w) + '">' + escapeHtml(w) + '</span>').join(' ') +
       (d.source ? '<div class="small" style="margin-top:6px">来源：' + escapeHtml(d.source) + '</div>' : '') + '</div>'
@@ -1060,7 +1087,7 @@ function detailHtml(term, d, gid){
       (d.source ? '<div class="small" style="margin-top:6px">来源：' + escapeHtml(d.source) + '</div>' : '') + '</div>' : '')) +
     (d.example ? '<h3 class="sec" style="margin-top:24px">例句</h3><div class="example" style="margin-top:0">' + escapeHtml(d.example) +
       ' <button class="speakbtn" data-action="speak" data-text="' + escapeHtml(d.example) + '" aria-label="朗读例句">' + SPEAK_SVG + '</button>' +
-      '<div class="small exzh" style="margin-top:6px">' + escapeHtml(d.exampleZh || "") + '</div>' + '</div>' : '') +
+      '<div class="small exzh" style="margin-top:6px">' + escapeHtml(stripTags(d.exampleZh || "")) + '</div>' + '</div>' : '') +
     (famWords.length ? '<h3 class="sec" style="margin-top:24px">相关词</h3><div class="tags" style="margin-top:0">' + fam + '</div>' : '') +
     (morphText ? '<div class="meaning" style="margin-top:16px"><b>词根：</b>' + escapeHtml(morphText) + '</div>' : '') +
     (syns.length ? '<div class="meaning" style="margin-top:14px"><b>同近义词：</b>' + syns.map(escapeHtml).join('、') + '</div>' : '') +
@@ -1208,10 +1235,16 @@ async function search(termArg){
     result.innerHTML = '<div class="card">' +
       '<div><span class="word">' + escapeHtml(term) + '</span>' + speakBtn(term, "") + '</div>' +
       '<div class="zh">暂时没有查到这个词的资料</div>' +
-      '<div class="meaning">离线词典里没有它，在线词典也没查到（可能没网，或它是非常用短语）。它已加入词库，你可以：</div>' +
-      '<div class="actions">' +
-        '<button data-action="ai-deep" data-term="' + escapeHtml(term) + '">✨ 用 AI 查询</button>' +
-      '</div></div>';
+      (dictUnreachable && !/\s/.test(term)
+        ? '<div class="meaning">这个词本地小词典里没有，刚才<b>没连上在线词典</b>（多半是网络不通，不代表词典里没有这个词）。连上网或打开 VPN 后，点「重新查询」再查一次。它已加入词库。</div>' +
+          '<div class="actions">' +
+            '<button data-action="retry-search" data-term="' + escapeHtml(term) + '">重新查询</button>' +
+            '<button class="secondary" data-action="ai-deep" data-term="' + escapeHtml(term) + '">✨ 用 AI 查询</button>' +
+          '</div></div>'
+        : '<div class="meaning">离线词典里没有它，在线词典也没查到（可能没网，或它是非常用短语）。它已加入词库，你可以：</div>' +
+          '<div class="actions">' +
+            '<button data-action="ai-deep" data-term="' + escapeHtml(term) + '">✨ 用 AI 查询</button>' +
+          '</div></div>');
   }
   refreshAll();
 }
@@ -1333,6 +1366,49 @@ function cardSentence(d, term){
   for(const s of sents){ if(s.toLowerCase().includes(String(term).toLowerCase())) return s; }
   return sents[0] || "";
 }
+function glossWordSpans(text){
+  return String(text || "").split(/(\s+)/).map(part => {
+    if(!part || /^\s+$/.test(part)) return escapeHtml(part);
+    const m = part.match(/^([^A-Za-z']*)([A-Za-z][A-Za-z'-]*)([^A-Za-z']*)$/);
+    if(!m) return escapeHtml(part);
+    return escapeHtml(m[1]) + '<span class="gw" data-action="gloss-word" data-word="' + escapeHtml(m[2]) + '">' + escapeHtml(m[2]) + '</span>' + escapeHtml(m[3]);
+  }).join("");
+}
+function tappableSentHtml(sent, term){
+  const idx = sent.toLowerCase().indexOf(String(term).toLowerCase());
+  if(idx < 0) return glossWordSpans(sent);
+  return glossWordSpans(sent.slice(0, idx)) +
+    '<span class="senthl">' + glossWordSpans(sent.slice(idx, idx + term.length)) + '</span>' +
+    glossWordSpans(sent.slice(idx + term.length));
+}
+let glossPopFor = "";
+function hideGloss(){ const p = document.getElementById("glossPop"); if(p) p.classList.add("hidden"); glossPopFor = ""; }
+async function showGloss(word, el){
+  const pop = document.getElementById("glossPop"); if(!pop || !el) return;
+  const key = String(word || "").toLowerCase(); if(!key) return;
+  glossPopFor = key;
+  const lib = loadLib(); const c = lib[key];
+  let zh = (c && c.detail && c.detail.zh) ? stripTags(c.detail.zh) : "";
+  pop.innerHTML = '<b>' + escapeHtml(word) + '</b>' + (zh ? ' · ' + escapeHtml(zh) : ' · <span style="color:#bdbdbd">查询中…</span>');
+  pop.classList.remove("hidden");
+  const place = () => {
+    const r = el.getBoundingClientRect();
+    pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - pop.offsetWidth - 8)) + "px";
+    pop.style.top = Math.min(r.bottom + 8, window.innerHeight - pop.offsetHeight - 8) + "px";
+  };
+  place();
+  if(!zh){
+    let g = ""; try{ g = await glossFor(word); }catch(e){}
+    if(glossPopFor !== key) return;
+    pop.innerHTML = '<b>' + escapeHtml(word) + '</b> · ' + (g ? escapeHtml(g) : '<span style="color:#bdbdbd">暂无释义</span>');
+    place();
+  }
+}
+document.addEventListener("click", e => {
+  const t = e.target;
+  if(t && t.closest && (t.closest(".gw") || t.closest("#glossPop"))) return;
+  hideGloss();
+});
 function sentHtml(sent, term){
   const idx = sent.toLowerCase().indexOf(String(term).toLowerCase());
   if(idx < 0) return escapeHtml(sent);
@@ -1353,6 +1429,7 @@ function renderGradeBar(){
     gb("again","重来") + gb("hard","困难") + gb("good","良好") + gb("easy","简单") + '</div>';
 }
 function renderCardFront(){
+  hideGloss();
   const term = session.current;
   const lib = loadLib(); const card = lib[term] || {};
   const d = card.detail || findLocal(term) || {};
@@ -1360,7 +1437,7 @@ function renderCardFront(){
   const sent = cardSentence(d, term);
   document.getElementById("session").innerHTML =
     '<div class="card revcard" data-action="speak" data-text="' + escapeHtml(sent || term) + '" style="cursor:pointer">' + progressHtml() +
-    (sent ? '<div class="sent">' + sentHtml(sent, term) + '</div>' : '') +
+    (sent ? '<div class="sent">' + tappableSentHtml(sent, term) + '</div>' : '') +
     '<div class="fc"><div class="fcword">' + escapeHtml(term) + '</div>' +
     (d.phonetic ? '<div class="phonetic">' + escapeHtml(sanitizePhonetic(d.phonetic)) + '</div>' : '') +
     '<div class="hint">点卡片听发音</div></div></div>' +
@@ -1372,6 +1449,7 @@ function renderCardFront(){
   if(autoSpeakOn()){ try{ speak(term, d.audio); }catch(e){} }
 }
 function renderCardBack(){
+  hideGloss();
   const term = session.current;
   const lib = loadLib(); const card = lib[term] || newCard(term);
   const d = card.detail || findLocal(term) || {zh:"", meaning:"（暂无释义，可在查询页用 AI 深挖补充）", example:"", family:[], root:""};
@@ -1380,20 +1458,17 @@ function renderCardBack(){
     '<div><span class="word" style="font-size:26px">' + escapeHtml(term) + '</span>' + speakBtn(term, d.audio) +
     (d.phonetic ? '<span class="phonetic">' + escapeHtml(sanitizePhonetic(d.phonetic)) + '</span>' : '') + '</div>' +
     (d.pos ? '<div class="pos">' + escapeHtml(d.pos) + '</div>' : '') +
-    (d.zh ? '<div class="zh">' + escapeHtml(d.zh) + '</div>' : '') +
-    (d.meaning ? '<div class="meaning">' + escapeHtml(d.meaning) + '</div>' : '') +
-    ((d.senses && d.senses.length > 1) ? '<div class="meaning" style="margin-top:6px;font-size:14px">' +
-      d.senses.filter(s => s.def && s.def !== d.meaning).slice(0, 3).map(s =>
-        escapeHtml(s.pos) + ' · ' + escapeHtml(s.def)).join('<br>') + '</div>' : '') +
-    (d.example ? '<div class="example">' + escapeHtml(d.example) +
+    (d.zh ? '<div class="zh">' + escapeHtml(stripTags(d.zh)) + '</div>' : '') +
+    sensesHtml(d) +
+    (d.example ? '<div class="example">' + glossWordSpans(d.example) +
       ' <button class="speakbtn" data-action="speak" data-text="' + escapeHtml(d.example) + '" aria-label="朗读例句">' + SPEAK_SVG + '</button>' +
-      '<div class="small exzh" style="margin-top:6px">' + escapeHtml(d.exampleZh || "") + '</div>' + '</div>' : '') +
+      '<div class="small exzh" style="margin-top:6px">' + escapeHtml(stripTags(d.exampleZh || "")) + '</div>' + '</div>' : '') +
     ((d.contextWords && d.contextWords.length && !/\s/.test(term)) ? '<div class="example">同批选词：' +
       d.contextWords.map(w => '<span class="tag">' + escapeHtml(w) + '</span>').join(' ') +
       (d.source ? '<div class="small" style="margin-top:6px">来源：' + escapeHtml(d.source) + '</div>' : '') + '</div>'
     : (d.contextSentence ? '<div class="example">出处原句：' + escapeHtml(d.contextSentence) +
       (d.source ? '<div class="small" style="margin-top:6px">来源：' + escapeHtml(d.source) + '</div>' : '') + '</div>' : '')) +
-    (d.root ? '<div class="meaning" style="margin-top:10px"><b>词根：</b>' + escapeHtml(d.root) + '</div>' : '') +
+    (cleanRootText(d.root || "") ? '<div class="meaning" style="margin-top:10px"><b>词根：</b>' + escapeHtml(cleanRootText(d.root)) + '</div>' : '') +
     '<div class="modes"><button class="modebtn" data-action="mode-speak">跟读</button>' +
     '<button class="modebtn" data-action="mode-cloze">挖空手写</button></div>' +
     '</div>';
@@ -1667,7 +1742,7 @@ function computeGroups(tokens, splitSet){
   tokens.forEach((t, i) => {
     if(t.selected){
       const prev = cur ? cur.indices[cur.indices.length - 1] : -1;
-      if(cur && !splitSet.has(i) && prev === i - 1 && (tokens[prev].line || 0) === (t.line || 0)){ cur.indices.push(i); }
+      if(cur && !splitSet.has(i) && prev === i - 1 && (tokens[prev].sentenceIdx || 0) === (t.sentenceIdx || 0)){ cur.indices.push(i); }
       else{ cur = {indices:[i], start:i}; groups.push(cur); }
     }else cur = null;
   });
@@ -1906,7 +1981,6 @@ function renderCapGroups(){
   const el = document.getElementById("capGroups"); if(!el) return;
   const tokens = st.tokens;
   const groups = computeGroups(tokens, st.splitSet);
-  const lineTextOf = li => tokens.filter(t => (t.line || 0) === li).map(t => t.raw).join(" ");
   el.innerHTML = groups.length ? groups.map(g => {
     const tr = (st.trans || {})[g.text];
     const zh = (tr === undefined || tr === null) ? '翻译中…'
@@ -1917,7 +1991,7 @@ function renderCapGroups(){
       '</div>' +
       '<span class="g">' + zh +
       '<br><span style="color:#8a8a8a;font-size:12.5px">' + (g.indices.length > 1 ? '短语' : '单词') +
-      ' · ' + escapeHtml(lineTextOf(tokens[g.start].line || 0)) + '</span></span>' +
+      ' · ' + escapeHtml(g.sentence || g.text) + '</span></span>' +
       '</div>';
   }).join("") : '<div class="small">点词选中，选中后自动翻译。</div>';
 }
@@ -2071,6 +2145,7 @@ function closeMode(){
   if(p) p.innerHTML = "";
   document.querySelectorAll(".modebtn").forEach(b => b.classList.remove("on"));
 }
+function blankHtml(n){ return '<span class="blank" style="min-width:' + Math.max(4, n || 8) + 'ch">&nbsp;</span>'; }
 function clozeOf(sent, term){
   const low = sent.toLowerCase(), t = String(term).toLowerCase();
   let idx = low.indexOf(t), len = String(term).length;
@@ -2082,7 +2157,7 @@ function clozeOf(sent, term){
       if(c.length > bl){ bl = c.length; best = i2; } });
     if(best >= 0 && bl >= 3){
       const w2 = words[best], off = sent.indexOf(w2);
-      return { html: escapeHtml(sent.slice(0, off)) + '<span class="blank">&nbsp;</span>' + escapeHtml(sent.slice(off + w2.length)),
+      return { html: escapeHtml(sent.slice(0, off)) + blankHtml(w2.length) + escapeHtml(sent.slice(off + w2.length)),
                target: w2.replace(/[^A-Za-z'-]/g, "") };
     }
     return null;
@@ -2096,7 +2171,7 @@ function clozeOf(sent, term){
     if(stem.length >= 3){ idx = low.indexOf(stem.toLowerCase()); len = stem.length; }
   }
   if(idx < 0) return null;
-  return { html: escapeHtml(sent.slice(0, idx)) + '<span class="blank">&nbsp;</span>' + escapeHtml(sent.slice(idx + len)),
+  return { html: escapeHtml(sent.slice(0, idx)) + blankHtml(len) + escapeHtml(sent.slice(idx + len)),
            target: sent.slice(idx, idx + len) };
 }
 function openMode(kind){
@@ -2126,7 +2201,7 @@ function openMode(kind){
     let cz;
     if(sent === term && !/\s/.test(term)){
       /* single-word card without a sentence: prompt with the meaning, write the word */
-      cz = { html: '<span style="color:#8a8a8a;font-size:14.5px">' + escapeHtml(d.zh || d.meaning || "想一想这个词") + '</span><br><span class="blank">&nbsp;</span>',
+      cz = { html: '<span style="color:#8a8a8a;font-size:14.5px">' + escapeHtml(stripTags(d.zh || "") || d.meaning || "想一想这个词") + '</span><br>' + blankHtml(String(term).length),
              target: term };
     }else cz = clozeOf(sent, term);
     if(cz) modeState.target = cz.target;
@@ -2274,6 +2349,8 @@ document.addEventListener("click", e => {
     document.querySelectorAll(".face").forEach(f => f.classList.remove("on"));
     el.classList.add("on");
   }
+  else if(a === "retry-search"){ const t = el.dataset.term; if(t) search(t); }
+  else if(a === "gloss-word"){ showGloss(el.dataset.word, el); }
   else if(a === "lookup-term"){
     const t = el.dataset.term;
     if(t){ document.getElementById("q").value = t; switchTab("search"); search(t); }
