@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.16 — English Learning</title>
+<title>WordNest V3.6.17 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -319,7 +319,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.16 · 数据存本机</footer>
+<footer>WordNest V3.6.17 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -388,6 +388,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 <div id="glossPop" class="hidden"></div>
 <div id="doneFx" class="hidden"><div class="donebox"><svg width="96" height="96" viewBox="0 0 80 80"><circle cx="40" cy="40" r="34"/><path d="M26 41 l10 10 l19 -21"/></svg><div id="doneFxText" style="font-size:16.5px;font-weight:800;margin-top:12px"></div></div></div>
 
+<script src="dict.js"></script>
 <script>
 "use strict";
 
@@ -956,6 +957,10 @@ async function enrichOnline(term, detail, entry, lemma){
     detail.family = mergeFamily([detail.family, fam], term, 8);
     detail.root = detail.root || etymologyFor(term, lemma);
     if(zhW){ detail.zh = detail.zh || zhW; }
+    if(!detail.zh || !detail.phonetic){
+      const ec = findEcdict(term);
+      if(ec){ detail.zh = detail.zh || ec.zh; detail.phonetic = detail.phonetic || ec.phonetic; }
+    }
     if(ezW && detail.example && hasCJK(ezW) && ezW !== detail.example) detail.exampleZh = ezW;
   }else{
     detail = detail || {pos:"", zh:"", meaning:"", example:"", family:[], root:"", source:"online", v:2};
@@ -1122,9 +1127,20 @@ async function enrichExampleZh(term){
     if(z && !z.textContent) z.textContent = ez;
   }
 }
+function findEcdict(term){
+  /* Bundled high-frequency dictionary (dict.js, ECDICT): instant, offline.
+     Partial entries (zh + phonetic + pos only) — a fallback, never a
+     replacement for the full online entry. */
+  if(typeof WN_DICT === "undefined" || !WN_DICT) return null;
+  const e = WN_DICT[String(term).toLowerCase()];
+  if(!e) return null;
+  return { pos: e[1] || "", phonetic: e[0] || "", zh: e[2] || "", meaning: "", example: "", exampleZh: "", family: [], senses: [], root: "", source: "ecdict", v: 2 };
+}
 async function glossFor(word){
   const local = findLocal(word);
   if(local && local.zh) return local.zh.split(/[；;]/)[0];
+  const ec = findEcdict(word);
+  if(ec && ec.zh) return ec.zh.split(/[；;]/)[0];
   const t = await translateText(word, "en", "zh-CN");
   return t ? t.split(/[；;]/)[0].slice(0, 12) : "";
 }
@@ -1230,6 +1246,10 @@ async function search(termArg){
     renderResult(term, online);
   }else if(card.detail && (card.detail.meaning || card.detail.zh)){
     saveLib(lib2); renderResult(term, card.detail);
+  }else if(!/\s/.test(term) && findEcdict(term)){
+    const ec = findEcdict(term);
+    card2.detail = ec; card2.unknown = false; saveLib(lib2);
+    renderResult(term, ec);
   }else{
     card2.unknown = true; saveLib(lib2);
     result.innerHTML = '<div class="card">' +
