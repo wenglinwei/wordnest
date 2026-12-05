@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.26 — English Learning</title>
+<title>WordNest V3.6.27 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -305,6 +305,20 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 <div class="actions"><button id="aiSaveBtn">保存</button></div>
 </div>
 <div class="card">
+<h2>🗣 云端语音（可选）</h2>
+<div class="small">填微软 Azure 语音服务的 Key 后，朗读改用真人感神经语音；没填或连不上时自动退回现在的发音。Key 只存本机。免费层每月 50 万字符，个人用不完。</div>
+<div class="field"><label>语音 Key</label><input id="ttsKey" type="password" placeholder="Azure Speech Key"></div>
+<div class="field"><label>区域</label><input id="ttsRegion" placeholder="eastasia"></div>
+<div class="field"><label>声音</label>
+<select id="ttsVoice" style="width:100%;border:1.5px solid #e5e7eb;border-radius:12px;padding:11px 12px;font-size:16px;background:#fff">
+<option value="en-US-JennyNeural">Jenny（美音女声）</option>
+<option value="en-US-AriaNeural">Aria（美音女声）</option>
+<option value="en-US-GuyNeural">Guy（美音男声）</option>
+<option value="en-GB-SoniaNeural">Sonia（英音女声）</option>
+</select></div>
+<div class="actions"><button id="ttsSaveBtn">保存</button><button class="secondary" id="ttsTestBtn">试听一句</button></div>
+</div>
+<div class="card">
 <h2>🔊 复习</h2>
 <label style="display:flex;gap:8px;align-items:center;font-size:15px;color:#374151"><input type="checkbox" id="autoSpeak" checked> 闪卡出现时自动朗读单词</label>
 </div>
@@ -319,7 +333,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.26 · 数据存本机</footer>
+<footer>WordNest V3.6.27 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -588,15 +602,54 @@ function playAudioUrl(url, onFail, gen){
     const p = au.play(); if(p && p.catch) p.catch(fail);
   }catch(e){ onFail(); }
 }
-function speakAuto(text, gen){
-  /* Audio-element TTS is the primary voice now: it is immune to the iOS
-     silent-switch speechSynthesis bug (WebKit 333519 — with the switch
-     muted, synth utterances queue but never start, while <audio> plays
-     normally), and this server is domestic, so no VPN is needed either.
-     The synth ladder stays as the fallback. */
+function ttsSettings(){
+  try{ return JSON.parse(localStorage.getItem("wordnest_tts_settings")||"{}"); }catch(e){ return {}; }
+}
+const ttsCache = new Map();
+function escXml(s){ return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+async function fetchCloudTTS(text){
+  const s = ttsSettings(); if(!s.key) return null;
+  const voice = s.voice || "en-US-JennyNeural";
+  const ck = voice + "|" + text;
+  if(ttsCache.has(ck)) return ttsCache.get(ck);
+  const region = (s.region || "eastasia").trim() || "eastasia";
+  const words = String(text).trim().split(/\s+/).length;
+  const inner = words > 6 ? '<prosody rate="-8%">' + escXml(text) + "</prosody>" : escXml(text);
+  const ssml = "<speak version='1.0' xml:lang='en-US'><voice name='" + voice + "'>" + inner + "</voice></speak>";
+  const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 6000);
+  try{
+    const r = await fetch("https://" + region + ".tts.speech.microsoft.com/cognitiveservices/v1", {
+      method: "POST", signal: ctrl.signal,
+      headers: { "Ocp-Apim-Subscription-Key": s.key, "Content-Type": "application/ssml+xml", "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3" },
+      body: ssml });
+    clearTimeout(to);
+    if(!r.ok) return null;
+    const url = URL.createObjectURL(await r.blob());
+    if(ttsCache.size > 30){ const k0 = ttsCache.keys().next().value; try{ URL.revokeObjectURL(ttsCache.get(k0)); }catch(e){} ttsCache.delete(k0); }
+    ttsCache.set(ck, url);
+    return url;
+  }catch(e){ clearTimeout(to); return null; }
+}
+function baiduOrSynth(text, gen){
   if(text.length <= 300){
     playAudioUrl("https://fanyi.baidu.com/gettts?lan=en&spd=3&source=web&text=" + encodeURIComponent(text), () => speakTTS(text, gen), gen);
   }else speakTTS(text, gen);
+}
+function speakAuto(text, gen){
+  /* Voice order: the user's own Azure neural voice (human-like, and as an
+     <audio> stream it is also immune to the iOS silent-switch synth bug,
+     WebKit 333519) -> Baidu audio TTS (domestic, no VPN) -> the synth
+     ladder. A dictionary recording, when the card has one, still outranks
+     all of these (handled in speak()). */
+  if(ttsSettings().key){
+    fetchCloudTTS(text).then(url => {
+      if(gen !== playGen) return; /* stopped or superseded while fetching */
+      if(url) playAudioUrl(url, () => baiduOrSynth(text, gen), gen);
+      else baiduOrSynth(text, gen);
+    });
+    return;
+  }
+  baiduOrSynth(text, gen);
 }
 function speak(text, audioUrl){
   text = String(text||"").trim(); if(!text) return;
@@ -2684,6 +2737,18 @@ document.getElementById("aiSaveBtn").addEventListener("click", ()=>{
   localStorage.setItem("wordnest_ai_settings", JSON.stringify(s));
   toast("AI 设置已保存在本机");
 });
+document.getElementById("ttsSaveBtn").addEventListener("click", ()=>{
+  const s = {key: document.getElementById("ttsKey").value.trim(),
+    region: document.getElementById("ttsRegion").value.trim(),
+    voice: document.getElementById("ttsVoice").value};
+  localStorage.setItem("wordnest_tts_settings", JSON.stringify(s));
+  ttsCache.clear();
+  toast(s.key ? "云端语音已保存" : "已清空云端语音");
+});
+document.getElementById("ttsTestBtn").addEventListener("click", ()=>{
+  document.getElementById("ttsSaveBtn").click();
+  speak("It takes courage to admit it.");
+});
 document.getElementById("libFilter").addEventListener("input", renderLibrary);
 let wStep = 0;
 function wShow(i){
@@ -2725,6 +2790,10 @@ document.getElementById("exportBtn").addEventListener("click", ()=>{
     document.getElementById("aiModel").value = s.model;
     try{ localStorage.setItem("wordnest_ai_settings", JSON.stringify(s)); }catch(e){}
   }
+  const ts = ttsSettings();
+  document.getElementById("ttsKey").value = ts.key || "";
+  document.getElementById("ttsRegion").value = ts.region || "";
+  document.getElementById("ttsVoice").value = ts.voice || "en-US-JennyNeural";
   const asEl = document.getElementById("autoSpeak");
   if(asEl){ asEl.checked = autoSpeakOn();
     asEl.addEventListener("change", ()=>{ try{ localStorage.setItem("wordnest_autospeak", asEl.checked ? "1" : "0"); }catch(e){} }); }
