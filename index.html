@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.25 — English Learning</title>
+<title>WordNest V3.6.26 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -319,7 +319,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.25 · 数据存本机</footer>
+<footer>WordNest V3.6.26 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -562,7 +562,20 @@ function toast(msg){
 
 /* ================= Pronunciation ================= */
 let currentAudio = null;
-function playAudioUrl(url, onFail){
+let playGen = 0, playState = null;
+function markEnded(gen){ if(playState && playState.gen === gen) playState = null; }
+function playActive(){
+  if(!playState) return false;
+  if(currentAudio && !currentAudio.paused && !currentAudio.ended) return true;
+  if("speechSynthesis" in window && (speechSynthesis.speaking || speechSynthesis.pending)) return true;
+  return Date.now() - playState.at < 2500; /* still loading, or between ladder steps */
+}
+function stopSpeak(){
+  playGen++; playState = null;
+  if(currentAudio){ try{ currentAudio.pause(); }catch(e){} currentAudio = null; }
+  if("speechSynthesis" in window){ try{ speechSynthesis.cancel(); }catch(e){} }
+}
+function playAudioUrl(url, onFail, gen){
   try{
     if(currentAudio){ currentAudio.pause(); }
     const au = new Audio(url); currentAudio = au;
@@ -571,23 +584,28 @@ function playAudioUrl(url, onFail){
     au.onerror = fail;
     const to = setTimeout(fail, 2000); /* a hung URL must not eat the tap */
     au.onplaying = () => { done = true; clearTimeout(to); };
+    au.onended = () => { clearTimeout(to); markEnded(gen); };
     const p = au.play(); if(p && p.catch) p.catch(fail);
   }catch(e){ onFail(); }
 }
-function speakAuto(text){
+function speakAuto(text, gen){
   /* Audio-element TTS is the primary voice now: it is immune to the iOS
      silent-switch speechSynthesis bug (WebKit 333519 — with the switch
      muted, synth utterances queue but never start, while <audio> plays
      normally), and this server is domestic, so no VPN is needed either.
      The synth ladder stays as the fallback. */
   if(text.length <= 300){
-    playAudioUrl("https://fanyi.baidu.com/gettts?lan=en&spd=3&source=web&text=" + encodeURIComponent(text), () => speakTTS(text));
-  }else speakTTS(text);
+    playAudioUrl("https://fanyi.baidu.com/gettts?lan=en&spd=3&source=web&text=" + encodeURIComponent(text), () => speakTTS(text, gen), gen);
+  }else speakTTS(text, gen);
 }
 function speak(text, audioUrl){
   text = String(text||"").trim(); if(!text) return;
-  if(audioUrl){ playAudioUrl(audioUrl, () => speakAuto(text)); return; }
-  speakAuto(text);
+  /* Tapping the same text while it is still reading stops it; tapping
+     again (or after it finished) reads it from the top. */
+  if(playState && playState.text === text && playActive()){ stopSpeak(); return; }
+  const gen = ++playGen; playState = { text, gen, at: Date.now() };
+  if(audioUrl){ playAudioUrl(audioUrl, () => speakAuto(text, gen), gen); return; }
+  speakAuto(text, gen);
 }
 function autoSpeakOn(){ try{ return localStorage.getItem("wordnest_autospeak") !== "0"; }catch(e){ return true; } }
 function pickEnVoice(){
@@ -612,16 +630,17 @@ function speakFailHint(){
   if(failHintShown) return; failHintShown = true;
   toast("发音没出来 — 检查一下手机的静音开关");
 }
-function playDictVoice(text){
+function playDictVoice(text, gen){
   try{
     if(currentAudio){ currentAudio.pause(); }
     const au = new Audio("https://dict.youdao.com/dictvoice?audio=" + encodeURIComponent(text) + "&type=2");
     currentAudio = au;
-    au.onerror = () => speakFailHint();
-    const p = au.play(); if(p && p.catch) p.catch(() => speakFailHint());
+    au.onerror = () => { markEnded(gen); speakFailHint(); };
+    au.onended = () => markEnded(gen);
+    const p = au.play(); if(p && p.catch) p.catch(() => { markEnded(gen); speakFailHint(); });
   }catch(e){ speakFailHint(); }
 }
-function speakTTS(text){
+function speakTTS(text, gen){
   if(!("speechSynthesis" in window)){ toast("这个浏览器不支持语音朗读"); return; }
   const synth = speechSynthesis;
   const words = String(text).trim().split(/\s+/).length;
@@ -637,7 +656,7 @@ function speakTTS(text){
     /* Attempts 2+ leave the voice unset on purpose: if the picked voice is
        itself the broken part, the system default voice is the way out. */
     u.onstart = () => { started = true; };
-    u.onend = stopNudge; u.onerror = stopNudge;
+    u.onend = () => { stopNudge(); markEnded(gen); }; u.onerror = stopNudge;
     const submit = () => {
       try{ synth.resume(); }catch(e){}
       synth.speak(u);
@@ -657,7 +676,7 @@ function speakTTS(text){
              never start, while plain <audio> still plays). Single words
              fall back to a recorded-voice service; sentences can only
              point him at the switch. */
-          if(!/\s/.test(text)) playDictVoice(text); else speakFailHint();
+          if(!/\s/.test(text)) playDictVoice(text, gen); else { markEnded(gen); speakFailHint(); }
         }
       }, attempt === 1 ? 900 : 1300);
     };
