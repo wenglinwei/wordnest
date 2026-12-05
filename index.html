@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.20 — English Learning</title>
+<title>WordNest V3.6.21 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -319,7 +319,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.20 · 数据存本机</footer>
+<footer>WordNest V3.6.21 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -1480,7 +1480,7 @@ function renderCardFront(){
   document.getElementById("session").innerHTML =
     '<div class="card revcard" data-action="speak" data-text="' + escapeHtml(sent || term) + '" style="cursor:pointer">' + progressHtml() +
     (sent ? '<div class="sent">' + tappableSentHtml(sent, term) + '</div>' : '') +
-    '<div class="fc"><div class="fcword">' + escapeHtml(term) + '</div>' +
+    '<div class="fc"><div class="fcword">' + (/\s/.test(term) ? glossWordSpans(term) : escapeHtml(term)) + '</div>' +
     (d.phonetic ? '<div class="phonetic">' + escapeHtml(sanitizePhonetic(d.phonetic)) + '</div>' : '') +
     '<div class="hint">点卡片听发音</div></div></div>' +
     '<button class="flipbtn" data-action="show-answer">看释义</button>' +
