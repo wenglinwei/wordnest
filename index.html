@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.27 — English Learning</title>
+<title>WordNest V3.6.28 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -50,6 +50,8 @@ nav button.active .ico{background:#111;color:#fff}
 .gw{cursor:pointer;border-radius:4px}
 .gw:active{background:#e6e6e6}
 #glossPop{position:fixed;z-index:180;background:#111;color:#fff;border-radius:12px;padding:10px 14px;font-size:14.5px;line-height:1.5;max-width:78vw;box-shadow:0 8px 24px rgba(0,0,0,.25)}
+.glossspeak{display:inline-flex;align-items:center;justify-content:center;width:27px;height:27px;border-radius:50%;border:1.5px solid #fff;background:transparent;color:#fff;vertical-align:-8px;margin-left:7px;padding:0;cursor:pointer}
+.glossspeak svg{width:14px;height:14px}
 .phonetic{color:#8a8a8a;font-size:14px;font-weight:400}
 .zh{font-size:17px;font-weight:800;margin:12px 0 4px;line-height:1.7}
 .meaning{line-height:1.75;color:#111;font-size:15px}
@@ -333,7 +335,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.27 · 数据存本机</footer>
+<footer>WordNest V3.6.28 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -1529,13 +1531,17 @@ function tappableSentHtml(sent, term){
 }
 let glossPopFor = "";
 function hideGloss(){ const p = document.getElementById("glossPop"); if(p) p.classList.add("hidden"); glossPopFor = ""; }
+function glossHtml(word, zhHtml){
+  return '<b>' + escapeHtml(word) + '</b> · ' + zhHtml +
+    ' <button class="glossspeak" data-action="gloss-speak" data-word="' + escapeHtml(word) + '" aria-label="朗读这个词">' + SPEAK_SVG + '</button>';
+}
 async function showGloss(word, el){
   const pop = document.getElementById("glossPop"); if(!pop || !el) return;
   const key = String(word || "").toLowerCase(); if(!key) return;
   glossPopFor = key;
   const lib = loadLib(); const c = lib[key];
   let zh = (c && c.detail && c.detail.zh) ? stripTags(c.detail.zh) : "";
-  pop.innerHTML = '<b>' + escapeHtml(word) + '</b>' + (zh ? ' · ' + escapeHtml(zh) : ' · <span style="color:#bdbdbd">查询中…</span>');
+  pop.innerHTML = glossHtml(word, zh ? escapeHtml(zh) : '<span style="color:#bdbdbd">查询中…</span>');
   pop.classList.remove("hidden");
   const place = () => {
     const r = el.getBoundingClientRect();
@@ -1546,7 +1552,7 @@ async function showGloss(word, el){
   if(!zh){
     let g = ""; try{ g = await glossFor(word); }catch(e){}
     if(glossPopFor !== key) return;
-    pop.innerHTML = '<b>' + escapeHtml(word) + '</b> · ' + (g ? escapeHtml(g) : '<span style="color:#bdbdbd">暂无释义</span>');
+    pop.innerHTML = glossHtml(word, g ? escapeHtml(g) : '<span style="color:#bdbdbd">暂无释义</span>');
     place();
   }
 }
@@ -2522,6 +2528,7 @@ document.addEventListener("click", e => {
   }
   else if(a === "retry-search"){ const t = el.dataset.term; if(t) search(t); }
   else if(a === "gloss-word"){ showGloss(el.dataset.word, el); }
+  else if(a === "gloss-speak"){ speak(el.dataset.word); }
   else if(a === "cloze-type-check"){ checkClozeType(); }
   else if(a === "lookup-term"){
     const t = el.dataset.term;
