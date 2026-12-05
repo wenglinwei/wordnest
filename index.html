@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.21 — English Learning</title>
+<title>WordNest V3.6.22 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -319,7 +319,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.21 · 数据存本机</footer>
+<footer>WordNest V3.6.22 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -1079,11 +1079,11 @@ function sensesHtml(d){
   (d.senses || []).forEach(s => { if(s.def && s.def !== d.meaning) items.push(s); });
   const list = items.slice(0, 4);
   if(!list.length) return "";
-  if(list.length === 1) return '<div class="meaning">' + escapeHtml(list[0].def) + '</div>';
+  if(list.length === 1) return '<div class="meaning">' + glossWordSpans(list[0].def) + '</div>';
   return '<div class="senses">' + list.map((s, i) =>
     '<div class="sense"><span class="snum">' + (i + 1) + '</span><span class="sbody">' +
     (s.pos ? '<span class="spos">' + escapeHtml(s.pos) + '</span>' : '') +
-    escapeHtml(s.def) + '</span></div>').join("") + '</div>';
+    glossWordSpans(s.def) + '</span></div>').join("") + '</div>';
 }
 function detailHtml(term, d, gid){
   const gloss = d.familyGloss || {};
@@ -1101,7 +1101,7 @@ function detailHtml(term, d, gid){
   if(etymText && etymText === morphText) etymText = "";
   const syns = (d.synonyms || []).filter(x => x && !hasCJK(x) && x.toLowerCase() !== String(term).toLowerCase()).slice(0, 8);
   return '<div class="detail">' +
-    '<div><span class="word">' + escapeHtml(term) + '</span></div>' +
+    '<div><span class="word">' + (/\s/.test(term) ? glossWordSpans(term) : escapeHtml(term)) + '</span></div>' +
     '<div style="display:flex;align-items:center;margin-top:2px">' +
     (d.phonetic ? '<span class="phonetic">' + escapeHtml(sanitizePhonetic(d.phonetic)) + '</span>' : '') + speakBtn(term, d.audio) + '</div>' +
     (d.pos ? '<div class="pos" style="margin-top:10px">' + escapeHtml(d.pos) + '</div>' : '') +
@@ -1110,9 +1110,9 @@ function detailHtml(term, d, gid){
     ((d.contextWords && d.contextWords.length) ? '<div class="example">同批选词：' +
       d.contextWords.map(w => '<span class="tag" data-action="lookup-term" data-term="' + escapeHtml(w) + '">' + escapeHtml(w) + '</span>').join(' ') +
       (d.source ? '<div class="small" style="margin-top:6px">来源：' + escapeHtml(d.source) + '</div>' : '') + '</div>'
-    : (d.contextSentence ? '<div class="example">出处原句：' + escapeHtml(d.contextSentence) +
+    : (d.contextSentence ? '<div class="example">出处原句：' + glossWordSpans(d.contextSentence) +
       (d.source ? '<div class="small" style="margin-top:6px">来源：' + escapeHtml(d.source) + '</div>' : '') + '</div>' : '')) +
-    (d.example ? '<h3 class="sec" style="margin-top:24px">例句</h3><div class="example" style="margin-top:0">' + escapeHtml(d.example) +
+    (d.example ? '<h3 class="sec" style="margin-top:24px">例句</h3><div class="example" style="margin-top:0">' + glossWordSpans(d.example) +
       ' <button class="speakbtn" data-action="speak" data-text="' + escapeHtml(d.example) + '" aria-label="朗读例句">' + SPEAK_SVG + '</button>' +
       '<div class="small exzh" style="margin-top:6px">' + escapeHtml(stripTags(d.exampleZh || "")) + '</div>' + '</div>' : '') +
     (famWords.length ? '<h3 class="sec" style="margin-top:24px">相关词</h3><div class="tags" style="margin-top:0">' + fam + '</div>' : '') +
@@ -1497,7 +1497,7 @@ function renderCardBack(){
   const d = card.detail || findLocal(term) || {zh:"", meaning:"（暂无释义，可在查询页用 AI 深挖补充）", example:"", family:[], root:""};
   document.getElementById("session").innerHTML =
     '<div class="card revcard">' + progressHtml() +
-    '<div><span class="word" style="font-size:26px">' + escapeHtml(term) + '</span>' + speakBtn(term, d.audio) +
+    '<div><span class="word" style="font-size:26px">' + (/\s/.test(term) ? glossWordSpans(term) : escapeHtml(term)) + '</span>' + speakBtn(term, d.audio) +
     (d.phonetic ? '<span class="phonetic">' + escapeHtml(sanitizePhonetic(d.phonetic)) + '</span>' : '') + '</div>' +
     (d.pos ? '<div class="pos">' + escapeHtml(d.pos) + '</div>' : '') +
     (d.zh ? '<div class="zh">' + escapeHtml(stripTags(d.zh)) + '</div>' : '') +
@@ -2211,7 +2211,7 @@ function clozeOf(sent, term){
       if(c.length > bl){ bl = c.length; best = i2; } });
     if(best >= 0 && bl >= 3){
       const w2 = words[best], off = sent.indexOf(w2);
-      return { html: escapeHtml(sent.slice(0, off)) + blankHtml(w2.length) + escapeHtml(sent.slice(off + w2.length)),
+      return { html: glossWordSpans(sent.slice(0, off)) + blankHtml(w2.length) + glossWordSpans(sent.slice(off + w2.length)),
                target: w2.replace(/[^A-Za-z'-]/g, "") };
     }
     return null;
@@ -2225,7 +2225,7 @@ function clozeOf(sent, term){
     if(stem.length >= 3){ idx = low.indexOf(stem.toLowerCase()); len = stem.length; }
   }
   if(idx < 0) return null;
-  return { html: escapeHtml(sent.slice(0, idx)) + blankHtml(len) + escapeHtml(sent.slice(idx + len)),
+  return { html: glossWordSpans(sent.slice(0, idx)) + blankHtml(len) + glossWordSpans(sent.slice(idx + len)),
            target: sent.slice(idx, idx + len) };
 }
 function openMode(kind){
@@ -2241,7 +2241,7 @@ function openMode(kind){
     b.classList.toggle("on", b.dataset.action === (kind === "speak" ? "mode-speak" : "mode-cloze")));
   const panel = document.getElementById("modePanel");
   if(kind === "speak"){
-    panel.innerHTML = '<div class="panel"><div style="font-size:16.5px;line-height:1.8">' + escapeHtml(sent) + '</div>' +
+    panel.innerHTML = '<div class="panel"><div style="font-size:16.5px;line-height:1.8">' + tappableSentHtml(sent, term) + '</div>' +
       '<div style="display:flex;gap:9px;margin-top:14px;flex-wrap:wrap">' +
       '<button class="pillbtn" data-action="mode-listen">听原音</button>' +
       '<button class="pillbtn ghost" data-action="mode-record" id="recBtn">录音</button>' +
