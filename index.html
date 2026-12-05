@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.29 — English Learning</title>
+<title>WordNest V3.6.30 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -335,7 +335,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.29 · 数据存本机</footer>
+<footer>WordNest V3.6.30 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -579,6 +579,7 @@ function toast(msg){
 /* ================= Pronunciation ================= */
 let currentAudio = null;
 let playGen = 0, playState = null;
+const liveAudios = new Set();
 function markEnded(gen){ if(playState && playState.gen === gen) playState = null; }
 function playActive(){
   if(!playState) return false;
@@ -588,18 +589,20 @@ function playActive(){
 }
 function stopSpeak(){
   playGen++; playState = null;
-  if(currentAudio){ try{ currentAudio.pause(); }catch(e){} currentAudio = null; }
+  liveAudios.forEach(a => { try{ a.pause(); }catch(e){} });
+  liveAudios.clear();
+  currentAudio = null;
   if("speechSynthesis" in window){ try{ speechSynthesis.cancel(); }catch(e){} }
 }
 function playAudioUrl(url, onFail, gen){
   try{
     if(currentAudio){ currentAudio.pause(); }
-    const au = new Audio(url); currentAudio = au;
+    const au = new Audio(url); currentAudio = au; liveAudios.add(au);
     let done = false;
-    const fail = () => { if(done) return; done = true; try{ au.pause(); }catch(e){} onFail(); };
-    au.onerror = fail;
-    const to = setTimeout(fail, 2000); /* a hung URL must not eat the tap */
-    au.onplaying = () => { done = true; clearTimeout(to); };
+    const fail = () => { if(done || gen !== playGen) return; done = true; try{ au.pause(); }catch(e){} onFail(); };
+    au.onerror = () => { if(gen === playGen) fail(); };
+    const to = setTimeout(() => { if(gen === playGen) fail(); }, 2000); /* a hung URL must not eat the tap */
+    au.onplaying = () => { if(gen !== playGen){ try{ au.pause(); }catch(e){} return; } done = true; clearTimeout(to); };
     au.onended = () => { clearTimeout(to); markEnded(gen); };
     const p = au.play(); if(p && p.catch) p.catch(fail);
   }catch(e){ onFail(); }
@@ -634,8 +637,40 @@ async function fetchCloudTTS(text){
 }
 function baiduOrSynth(text, gen){
   if(text.length <= 300){
-    playAudioUrl("https://fanyi.baidu.com/gettts?lan=en&spd=3&source=web&text=" + encodeURIComponent(text), () => speakTTS(text, gen), gen);
+    playAudioUrl(baiduTtsUrl(text), () => speakTTS(text, gen), gen);
   }else speakTTS(text, gen);
+}
+function baiduTtsUrl(text){
+  return "https://fanyi.baidu.com/gettts?lan=en&spd=3&source=web&text=" + encodeURIComponent(text);
+}
+function playRace(urls, onFail, gen){
+  /* First source to actually start playing wins; the loser is paused.
+     Racing beats chaining: two 2-second timeouts in a row felt like the
+     sound was "stuck", then arrived all at once. */
+  let settled = false;
+  const flags = urls.map(() => false);
+  const players = urls.map((u, i) => {
+    const au = new Audio(u); liveAudios.add(au);
+    const failOne = () => { if(flags[i]) return; flags[i] = true;
+      if(!settled && gen === playGen && flags.every(Boolean)){ settled = true; onFail(); } };
+    au.onplaying = () => {
+      if(gen !== playGen || settled){ try{ au.pause(); }catch(e){} return; }
+      settled = true;
+      players.forEach((p, j) => { if(j !== i){ try{ p.pause(); }catch(e){} } });
+      currentAudio = au;
+      au.onended = () => markEnded(gen);
+    };
+    au.onerror = failOne;
+    try{ const p = au.play(); if(p && p.catch) p.catch(failOne); }catch(e){ failOne(); }
+    return au;
+  });
+  currentAudio = players[0];
+  setTimeout(() => {
+    if(settled || gen !== playGen) return;
+    settled = true;
+    players.forEach(p => { try{ p.pause(); }catch(e){} });
+    onFail();
+  }, 1800);
 }
 function speakAuto(text, gen){
   /* Voice order: the user's own Azure neural voice (human-like, and as an
@@ -659,6 +694,12 @@ function speak(text, audioUrl){
      again (or after it finished) reads it from the top. */
   if(playState && playState.text === text && playActive()){ stopSpeak(); return; }
   const gen = ++playGen; playState = { text, gen, at: Date.now() };
+  if(audioUrl && !/\s/.test(text) && !ttsSettings().key){
+    /* a word with a dictionary recording: race it against Baidu instead
+       of waiting out its overseas timeout first */
+    playRace([audioUrl, baiduTtsUrl(text)], () => speakTTS(text, gen), gen);
+    return;
+  }
   if(audioUrl){ playAudioUrl(audioUrl, () => speakAuto(text, gen), gen); return; }
   speakAuto(text, gen);
 }
@@ -689,7 +730,7 @@ function playDictVoice(text, gen){
   try{
     if(currentAudio){ currentAudio.pause(); }
     const au = new Audio("https://dict.youdao.com/dictvoice?audio=" + encodeURIComponent(text) + "&type=2");
-    currentAudio = au;
+    currentAudio = au; liveAudios.add(au);
     au.onerror = () => { markEnded(gen); speakFailHint(); };
     au.onended = () => markEnded(gen);
     const p = au.play(); if(p && p.catch) p.catch(() => { markEnded(gen); speakFailHint(); });
@@ -702,6 +743,7 @@ function speakTTS(text, gen){
   let attempt = 0, nudge = null;
   const stopNudge = () => { if(nudge){ clearInterval(nudge); nudge = null; } };
   const doSpeak = () => {
+    if(gen !== undefined && gen !== playGen) return; /* stopped or superseded */
     attempt++;
     let started = false;
     const u = new SpeechSynthesisUtterance(text);
@@ -1019,17 +1061,22 @@ async function translateText(text, from, to){
     return t && t.toLowerCase() !== String(text).toLowerCase() ? t : "";
   }catch(e){ return ""; }
 }
+const BAD_ZH = ["鬼蜮", "二五仔"];
 async function translateWord(term, pos){
-  /* 1) Google first — accurate for single words.
-     2) MyMemory as fallback, but strict: a single word's Chinese gloss is
-        short; reject long sentences, Latin-letter runs and low-quality
-        crowd entries. Blank beats wrong (AI can fill it later). */
+  /* 0) The bundled ECDICT first: curated, instant, and immune to the
+        crowd-translation junk below (鬼蜮 / 二五仔 came from MyMemory;
+        Google is unreachable without a VPN, so it rarely gets to vote).
+     1) Google — accurate when reachable.
+     2) MyMemory last and strict: short, CJK, quality >= 80, never a
+        known-bad gloss. Blank beats wrong (AI can fill it later). */
+  const ec = findEcdict(term);
+  if(ec && ec.zh && hasCJK(ec.zh) && !BAD_ZH.includes(ec.zh.trim())) return ec.zh;
   const tries = [];
   if(pos && /verb/i.test(pos)) tries.push("to " + term);
   tries.push(term);
   for(const q of tries){
     const g = await googleTranslate(q, "en", "zh-CN");
-    if(g && hasCJK(g) && g.toLowerCase() !== q.toLowerCase() && g.length <= 14) return g;
+    if(g && hasCJK(g) && !BAD_ZH.includes(g.trim()) && g.toLowerCase() !== q.toLowerCase() && g.length <= 14) return g;
   }
   for(const q of tries){
     try{
@@ -1040,12 +1087,12 @@ async function translateWord(term, pos){
       const cands = [];
       (j.matches || []).forEach(m => {
         const mt = cleanTranslation(m && m.translation || "");
-        if(mt && hasCJK(mt) && mt.toLowerCase() !== q.toLowerCase() &&
+        if(mt && hasCJK(mt) && !BAD_ZH.includes(mt.trim()) && mt.toLowerCase() !== q.toLowerCase() &&
            mt.length <= 14 && !/[A-Za-z]{3,}/.test(mt))
           cands.push({t: mt, q: parseFloat(m.quality) || 0, m: parseFloat(m.match) || 0});
       });
       cands.sort((a, b) => (b.q - a.q) || (b.m - a.m));
-      const good = cands.find(c => c.q >= 50);
+      const good = cands.find(c => c.q >= 80);
       if(good) return good.t;
     }catch(e){ /* try next phrasing */ }
   }
@@ -1119,6 +1166,22 @@ function mergeAiDetail(d, ai){
 }
 
 /* ================= AI (optional, user's own key) ================= */
+async function healBadGloss(){
+  /* Cards saved earlier can carry a junk crowd gloss (鬼蜮 / 二五仔).
+     Wipe exactly those and refill from ECDICT / translateWord. */
+  const lib = loadLib(); let changed = false;
+  for(const k of Object.keys(lib)){
+    const c = lib[k];
+    if(c && c.detail && BAD_ZH.includes(String(c.detail.zh || "").trim())){
+      c.detail.zh = "";
+      const ec = findEcdict(c.term || k);
+      if(ec && ec.zh) c.detail.zh = ec.zh;
+      else { try{ const z = await translateWord(c.term || k, c.detail.pos); if(z) c.detail.zh = z; }catch(e){} }
+      changed = true;
+    }
+  }
+  if(changed){ saveLib(lib); refreshAll(); }
+}
 function aiSettings(){
   try{ return JSON.parse(localStorage.getItem("wordnest_ai_settings")||"{}"); }catch(e){ return {}; }
 }
@@ -2785,6 +2848,7 @@ document.getElementById("exportBtn").addEventListener("click", ()=>{
   try{ localStorage.setItem("wordnest_last_export", String(Date.now())); }catch(e){}
 });
 (function init(){
+  healBadGloss();
   const s = aiSettings();
   document.getElementById("aiBase").value = s.base || "";
   document.getElementById("aiKey").value = s.key || "";
