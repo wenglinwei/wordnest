@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.23 — English Learning</title>
+<title>WordNest V3.6.24 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -319,7 +319,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.23 · 数据存本机</footer>
+<footer>WordNest V3.6.24 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -597,6 +597,20 @@ function pickEnVoice(){
   };
   return vs.slice().sort((a, b) => score(b) - score(a))[0];
 }
+let failHintShown = false;
+function speakFailHint(){
+  if(failHintShown) return; failHintShown = true;
+  toast("发音没出来 — 检查一下手机的静音开关");
+}
+function playDictVoice(text){
+  try{
+    if(currentAudio){ currentAudio.pause(); }
+    const au = new Audio("https://dict.youdao.com/dictvoice?audio=" + encodeURIComponent(text) + "&type=2");
+    currentAudio = au;
+    au.onerror = () => speakFailHint();
+    const p = au.play(); if(p && p.catch) p.catch(() => speakFailHint());
+  }catch(e){ speakFailHint(); }
+}
 function speakTTS(text){
   if(!("speechSynthesis" in window)){ toast("这个浏览器不支持语音朗读"); return; }
   const synth = speechSynthesis;
@@ -626,7 +640,15 @@ function speakTTS(text){
           stopNudge();
           try{ synth.cancel(); }catch(e){}
           setTimeout(doSpeak, 120);
-        }else if(!started) stopNudge();
+        }else if(!started){
+          stopNudge();
+          /* The whole synth engine is unresponsive (on current iOS this
+             happens with the ring/silent switch on: utterances queue but
+             never start, while plain <audio> still plays). Single words
+             fall back to a recorded-voice service; sentences can only
+             point him at the switch. */
+          if(!/\s/.test(text)) playDictVoice(text); else speakFailHint();
+        }
       }, attempt === 1 ? 900 : 1300);
     };
     if(synth.speaking || synth.pending){
