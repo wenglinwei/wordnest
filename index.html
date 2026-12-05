@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.22 — English Learning</title>
+<title>WordNest V3.6.23 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -319,7 +319,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.22 · 数据存本机</footer>
+<footer>WordNest V3.6.23 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -2193,11 +2193,18 @@ function checkClozeType(){
   const typed = inp.value.trim().toLowerCase().replace(/[^a-z'-]/g, "");
   const target = String(modeState.target || "").toLowerCase().replace(/[^a-z'-]/g, "");
   if(!typed){ if(msg) msg.textContent = "先输入你拼的词"; return; }
+  const bl = document.querySelector("#modePanel .blank");
   if(target && typed === target){
-    if(msg) msg.textContent = "✓ 拼对了";
-    const bl = document.querySelector("#modePanel .blank");
+    if(msg) msg.textContent = modeState.clozeRevealed ? "✓ 这次对了" : "✓ 拼对了";
     if(bl){ bl.textContent = modeState.target; bl.style.borderBottom = "none"; bl.style.fontWeight = "800"; }
-  }else if(msg) msg.textContent = "还不对，再试试";
+  }else{
+    /* One wrong try is enough: show the right spelling right away instead
+       of making him guess again and again. The revealed word keeps its
+       underline, so it reads as "the answer", not as his own entry. */
+    modeState.clozeRevealed = true;
+    if(msg) msg.textContent = "✗ 拼错了 — 正确的是 " + modeState.target;
+    if(bl){ bl.textContent = modeState.target; bl.style.fontWeight = "800"; }
+  }
 }
 function blankHtml(n){ return '<span class="blank" style="min-width:' + Math.max(4, n || 8) + 'ch">&nbsp;</span>'; }
 function clozeOf(sent, term){
