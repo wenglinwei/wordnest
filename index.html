@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.31 — English Learning</title>
+<title>WordNest V3.6.32 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -174,14 +174,12 @@ footer{text-align:center;color:#9a9a9a;font-size:12px;margin-top:25px;line-heigh
 .node .gl{display:block;font-size:11px;font-weight:400;color:#8a8a8a}
 .capzh{color:#111;font-weight:700;font-size:14.5px;margin-top:2px}
 .histlbl{font-size:12px;color:#9a9a9a;margin:8px 2px 0}
-.capline{padding:3px 0;border-bottom:1px dashed #e8e8e8}
-.capline:last-child{border-bottom:0}
 .tok{display:inline-block;padding:1px 3px;margin:1px 0;border-radius:4px;cursor:pointer;font-size:17px;line-height:1.6}
 .tok:hover{background:#f0f0f0}
 .tok.sel{background:#d9d9d9;font-weight:700}
 .tok.pre{background:#e6e6e6;font-weight:700}
 .captext{background:#fff;border:1px solid #e3e3e3;border-radius:16px;padding:16px;margin-top:10px;line-height:2}
-.captext{touch-action:none}
+.captext{touch-action:pan-y}
 .capgrp{padding:12px 2px;border-bottom:1px solid #ececec}
 .capgrp .caprow{display:flex;gap:10px;align-items:flex-start}
 .capgrp .w{font-weight:700;font-size:14.5px;flex:1;min-width:0;overflow-wrap:anywhere;line-height:1.5}
@@ -321,6 +319,12 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 <div class="actions"><button id="ttsSaveBtn">保存</button><button class="secondary" id="ttsTestBtn">试听一句</button></div>
 </div>
 <div class="card">
+<h2>🔧 发音自检</h2>
+<div class="small">发音不出声时点「开始自检」，四个发音通道逐个测，把结果截图发给我，我就能定位是哪一环断了。测的时候留意：静音开/关各测一遍最有用。</div>
+<div class="actions"><button class="secondary" id="diagBtn">开始自检</button></div>
+<div id="diagOut" class="small" style="white-space:pre-line;margin-top:8px;line-height:1.9"></div>
+</div>
+<div class="card">
 <h2>🔊 复习</h2>
 <label style="display:flex;gap:8px;align-items:center;font-size:15px;color:#374151"><input type="checkbox" id="autoSpeak" checked> 闪卡出现时自动朗读单词</label>
 </div>
@@ -335,7 +339,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.31 · 数据存本机</footer>
+<footer>WordNest V3.6.32 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -585,7 +589,9 @@ function playActive(){
   if(!playState) return false;
   if(currentAudio && !currentAudio.paused && !currentAudio.ended) return true;
   if("speechSynthesis" in window && (speechSynthesis.speaking || speechSynthesis.pending)) return true;
-  return Date.now() - playState.at < 2500; /* still loading, or between ladder steps */
+  return false; /* still loading: a new tap restarts the chain (the old one
+                   is generation-guarded and goes nowhere) instead of
+                   "stopping" a sound that never even started */
 }
 function stopSpeak(){
   playGen++; playState = null;
@@ -594,7 +600,9 @@ function stopSpeak(){
   currentAudio = null;
   if("speechSynthesis" in window){ try{ speechSynthesis.cancel(); }catch(e){} }
 }
+function setPlaybackSession(){ try{ if(navigator.audioSession) navigator.audioSession.type = "playback"; }catch(e){} }
 function playAudioUrl(url, onFail, gen){
+  setPlaybackSession();
   try{
     if(currentAudio){ currentAudio.pause(); }
     const au = new Audio(url); currentAudio = au; liveAudios.add(au);
@@ -644,6 +652,7 @@ function baiduTtsUrl(text){
   return "https://fanyi.baidu.com/gettts?lan=en&spd=3&source=web&text=" + encodeURIComponent(text);
 }
 function playRace(urls, onFail, gen){
+  setPlaybackSession();
   /* First source to actually start playing wins; the loser is paused.
      Racing beats chaining: two 2-second timeouts in a row felt like the
      sound was "stuck", then arrived all at once. */
@@ -739,6 +748,7 @@ function playDictVoice(text, gen){
 function speakTTS(text, gen){
   if(!("speechSynthesis" in window)){ toast("这个浏览器不支持语音朗读"); return; }
   const synth = speechSynthesis;
+  try{ synth.cancel(); }catch(e){} /* a stuck utterance must not block the queue */
   const words = String(text).trim().split(/\s+/).length;
   let attempt = 0, nudge = null;
   const stopNudge = () => { if(nudge){ clearInterval(nudge); nudge = null; } };
@@ -2141,7 +2151,9 @@ document.addEventListener("pointerdown", e => {
 });
 document.addEventListener("pointermove", e => {
   if(!swipeState || !captureState) return;
-  if(Math.abs(e.clientX - tokPressX) > 12 || Math.abs(e.clientY - tokPressY) > 12) swipeState.moved = true;
+  const dx = Math.abs(e.clientX - tokPressX), dy = Math.abs(e.clientY - tokPressY);
+  if(dy > dx && dy > 10){ swipeState = null; return; } /* vertical drag = page scroll, hands off */
+  if(dx > 12) swipeState.moved = true;
   if(!swipeState.moved) return;
   const el = document.elementFromPoint ? document.elementFromPoint(e.clientX, e.clientY) : null;
   const sp = el && el.closest ? el.closest('.tok[data-action="cap-tok"]') : null;
@@ -2179,10 +2191,9 @@ function renderCapture(){
     return '<span class="tok' + (t.selected ? " sel" : "") +
       '" data-action="cap-tok" data-i="' + i + '">' + escapeHtml(t.raw) + '</span>';
   };
-  const lineMap = new Map();
-  tokens.forEach((t, i) => { const L = t.line || 0; if(!lineMap.has(L)) lineMap.set(L, []); lineMap.get(L).push(i); });
-  const linesHtml = Array.from(lineMap.entries()).sort((x,y) => x[0]-y[0])
-    .map(([L, idxs]) => '<div class="capline">' + idxs.map(spanHtml).join(" ") + '</div>').join("");
+  /* One flowing paragraph: the printed page's line breaks are not the
+     reader's business — the text fills the width and wraps naturally. */
+  const linesHtml = tokens.map((t, i) => spanHtml(i)).join(" ");
   st.container.innerHTML =
     '<div class="captext">' + linesHtml + '</div>' +
     '<div class="small" style="margin-top:8px">已选 ' + selCount + ' 词 → ' + groups.length + ' 张卡</div>' +
@@ -2819,6 +2830,46 @@ document.getElementById("ttsTestBtn").addEventListener("click", ()=>{
   document.getElementById("ttsSaveBtn").click();
   speak("It takes courage to admit it.");
 });
+function diagLine(txt){ const el = document.getElementById("diagOut"); if(el) el.textContent += txt + "\n"; }
+function testAudioUrl(url, ms){
+  return new Promise(res => {
+    let done = false;
+    const au = new Audio(url);
+    const fin = (ok, why) => { if(done) return; done = true; try{ au.pause(); }catch(e){} res({ok: ok, why: why || ""}); };
+    au.onplaying = () => fin(true);
+    au.onerror = () => fin(false, "加载失败");
+    setTimeout(() => fin(false, (ms / 1000) + " 秒没播出来"), ms);
+    try{ const p = au.play(); if(p && p.catch) p.catch(() => fin(false, "被系统拦截")); }catch(e){ fin(false, "被系统拦截"); }
+  });
+}
+async function runAudioDiag(){
+  const out = document.getElementById("diagOut"); if(out) out.textContent = "";
+  setPlaybackSession();
+  diagLine("自检开始…");
+  const b = await testAudioUrl(baiduTtsUrl("courage"), 3500);
+  diagLine("1. 百度发音：" + (b.ok ? "✓ 能播" : "✗ " + b.why));
+  let dictUrl = "";
+  try{
+    const r = await fetchT("https://api.dictionaryapi.dev/api/v2/entries/en/courage", 5000);
+    if(r.ok){ const j = await r.json(); dictUrl = (((j && j[0]) || {}).phonetics || []).map(p => p.audio).filter(Boolean)[0] || ""; }
+  }catch(e){}
+  if(dictUrl){ const dd = await testAudioUrl(dictUrl, 3500); diagLine("2. 词典录音：" + (dd.ok ? "✓ 能播" : "✗ " + dd.why)); }
+  else diagLine("2. 词典录音：✗ 词典服务器连不上");
+  const y = await testAudioUrl("https://dict.youdao.com/dictvoice?audio=courage&type=2", 3500);
+  diagLine("3. 有道发音：" + (y.ok ? "✓ 能播" : "✗ " + y.why));
+  const sres = await new Promise(res => {
+    if(!("speechSynthesis" in window)) return res("✗ 浏览器不支持");
+    let done = false;
+    const u = new SpeechSynthesisUtterance("courage");
+    u.onstart = () => { if(!done){ done = true; try{ speechSynthesis.cancel(); }catch(e){} res("✓ 能启动"); } };
+    u.onerror = () => { if(!done){ done = true; res("✗ 启动出错"); } };
+    try{ speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){ return res("✗ 启动出错"); }
+    setTimeout(() => { if(!done){ done = true; try{ speechSynthesis.cancel(); }catch(e){} res("✗ 2.5 秒没启动（静音开着时就会这样）"); } }, 2500);
+  });
+  diagLine("4. 系统朗读：" + sres);
+  diagLine("系统声音数量：" + (("speechSynthesis" in window) ? speechSynthesis.getVoices().length : 0));
+}
+document.getElementById("diagBtn").addEventListener("click", runAudioDiag);
 document.getElementById("libFilter").addEventListener("input", renderLibrary);
 let wStep = 0;
 function wShow(i){
