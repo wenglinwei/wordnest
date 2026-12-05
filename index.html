@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.18 — English Learning</title>
+<title>WordNest V3.6.19 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -319,14 +319,14 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.18 · 数据存本机</footer>
+<footer>WordNest V3.6.19 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
 <div class="wframe on">
 <h1>整句吞下去，整句吐出来</h1>
 <p>林语堂在《英语学习要诀》里说：学英文须学全句，勿专念单字。把整句话吞下去，再整句吐出来——文顺、音正、句法通、用字当。词从来不是孤零零活着的，它活在句子里。</p>
-<p>WordNest 就照这个方法做：读书遇到生词，拍下它所在的那一页，词连着原句一起收进词库；复习时先看原句，跟读它、手写它，直到这个词重新回到句子里、回到你嘴边。</p>
+<p>WordNest 就照这个方法做：读书遇到生词，拍下它所在的那一页，词连着原句一起收进词库；复习时先看原句，跟读它、拼写它，直到这个词重新回到句子里、回到你嘴边。</p>
 <p class="attr">—— 方法出自林语堂《英语学习要诀》</p>
 </div>
 <div class="wframe">
@@ -373,13 +373,13 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 <div class="wframe">
 <div class="phone">
 <div class="mock-card"><div style="font-size:13.5px;line-height:1.8">He took the <span style="border-bottom:2px solid #111;padding:0 14px">&nbsp;</span> and spoke first.</div>
-<div class="mock-btns"><div class="mock-btn">跟读</div><div class="mock-btn">挖空手写</div></div></div>
+<div class="mock-btns"><div class="mock-btn">跟读</div><div class="mock-btn">挖空拼写</div></div></div>
 <div style="font-size:12.5px;line-height:1.8;margin-top:11px"><b>跟读</b> <span style="color:#666">听原音 → 自己读一遍 → 回放自评</span></div>
-<div style="font-size:12.5px;line-height:1.8"><b>挖空手写</b> <span style="color:#666">词被挖掉，手写填回去</span></div>
+<div style="font-size:12.5px;line-height:1.8"><b>挖空拼写</b> <span style="color:#666">词被挖掉，打字拼回去</span></div>
 <div class="mock-grades"><div class="mock-grade">重来</div><div class="mock-grade">困难</div><div class="mock-grade">良好</div><div class="mock-grade">简单</div></div>
 <div class="pnav"><span class="pi"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20.5 20.5L16.7 16.7"/></svg></span><span class="pi"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13.5" r="3.6"/></svg></span><span class="pi on"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M12 3.5l2.5 5.3 5.8.7-4.3 4 1.1 5.7L12 16.4l-5.1 2.8L8 13.5 3.7 9.5l5.8-.7z"/></svg><span class="pbadge">3</span></span></div>
 </div>
-<p class="wcap"><b>③ 闪卡复习 · 两种练法</b> — 读出声、手写出来，词才真正回到你身上。练完，再给自己评分。</p>
+<p class="wcap"><b>③ 闪卡复习 · 两种练法</b> — 读出声、拼出来，词才真正回到你身上。练完，再给自己评分。</p>
 <p style="text-align:center;color:#9a9a9a;font-size:13px;margin:14px 0 0">吞下去 → 吐出来 → 记住了</p>
 </div>
 <div class="wctrl"><button class="skipbtn" id="welcomeSkip">跳过</button><button class="skipbtn hidden" id="wPrev">上一步</button><div class="wdots" id="wDots"></div><button id="wNext">下一步</button></div>
@@ -1463,7 +1463,7 @@ function renderCardFront(){
     '<div class="hint">点卡片听发音</div></div></div>' +
     '<button class="flipbtn" data-action="show-answer">看释义</button>' +
     '<div class="modes"><button class="modebtn" data-action="mode-speak">跟读</button>' +
-    '<button class="modebtn" data-action="mode-cloze">挖空手写</button></div>' +
+    '<button class="modebtn" data-action="mode-cloze">挖空拼写</button></div>' +
     '';
   renderGradeBar();
   if(autoSpeakOn()){ try{ speak(term, d.audio); }catch(e){} }
@@ -1490,7 +1490,7 @@ function renderCardBack(){
       (d.source ? '<div class="small" style="margin-top:6px">来源：' + escapeHtml(d.source) + '</div>' : '') + '</div>' : '')) +
     (cleanRootText(d.root || "") ? '<div class="meaning" style="margin-top:10px"><b>词根：</b>' + escapeHtml(cleanRootText(d.root)) + '</div>' : '') +
     '<div class="modes"><button class="modebtn" data-action="mode-speak">跟读</button>' +
-    '<button class="modebtn" data-action="mode-cloze">挖空手写</button></div>' +
+    '<button class="modebtn" data-action="mode-cloze">挖空拼写</button></div>' +
     '</div>';
   if(d.example && !d.exampleZh) enrichExampleZh(term);
   renderGradeBar();
@@ -2146,7 +2146,7 @@ function renderReviewBar(){
     '</div></div>';
 }
 
-/* ================= Review modes: 跟读 & 挖空手写 ================= */
+/* ================= Review modes: 跟读 & 挖空拼写 ================= */
 const FACE_SVGS = [
   ["很顺", '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M7.5 12.8c1.2 2.6 7.8 2.6 9 0"/><path d="M8.6 8.8h.01M15.4 8.8h.01" stroke-width="2.6"/></svg>'],
   ["还行", '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M8.6 13.2c1 1.5 5.8 1.5 6.8 0"/><path d="M8.6 8.8h.01M15.4 8.8h.01" stroke-width="2.6"/></svg>'],
@@ -2239,8 +2239,7 @@ function openMode(kind){
     if(cz) modeState.target = cz.target;
     panel.innerHTML = '<div class="panel">' +
       (cz ? '<div style="font-size:16.5px;line-height:1.8">' + cz.html + '</div>' +
-        '<div class="small" style="margin-top:10px">在下面手写缺的词；长词也可以打字拼</div>' +
-        '<canvas id="pad" style="margin-top:10px"></canvas>' +
+        '<div class="small" style="margin-top:10px">打字拼出缺的词</div>' +
         '<div style="display:flex;gap:8px;margin-top:12px;align-items:center">' +
         '<input id="clozeType" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="打字拼这个词" style="flex:1;min-width:0;border:1.5px solid #111;border-radius:999px;padding:10px 16px;font:inherit;font-size:16px;background:#fff;color:#111">' +
         '<button class="pillbtn" data-action="cloze-type-check">核对</button></div>' +
@@ -2248,7 +2247,6 @@ function openMode(kind){
       : '<div class="meaning">这张卡的例句里没有出现卡面词，挖空暂不可用。</div>') +
       '</div>';
     if(cz){
-      initPad();
       const ct = document.getElementById("clozeType");
       if(ct) ct.addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); checkClozeType(); } });
     }
