@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.28 — English Learning</title>
+<title>WordNest V3.6.29 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -335,7 +335,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.28 · 数据存本机</footer>
+<footer>WordNest V3.6.29 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -2372,7 +2372,7 @@ function openMode(kind){
     let cz;
     if(sent === term && !/\s/.test(term)){
       /* single-word card without a sentence: prompt with the meaning, write the word */
-      cz = { html: '<span style="color:#8a8a8a;font-size:14.5px">' + escapeHtml(stripTags(d.zh || "") || d.meaning || "想一想这个词") + '</span><br>' + blankHtml(String(term).length),
+      cz = { html: '<span style="color:#111;font-size:19px;font-weight:700">' + escapeHtml(stripTags(d.zh || "") || d.meaning || "想一想这个词") + '</span>',
              target: term };
     }else cz = clozeOf(sent, term);
     if(cz) modeState.target = cz.target;
