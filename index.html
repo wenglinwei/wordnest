@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.41 — English Learning</title>
+<title>WordNest V3.6.42 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -367,7 +367,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.41 · 数据存本机</footer>
+<footer>WordNest V3.6.42 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -1685,6 +1685,24 @@ function ctxHtml(d){
   return '<div class="ctxsense"><b>本句义：</b>' + escapeHtml(stripTags(d.ctxZh)) +
     (d.ctxNote ? '<div class="small" style="margin-top:2px">' + escapeHtml(d.ctxNote) + '</div>' : "") + "</div>";
 }
+function dueLabel(due){
+  const now = new Date(); const endToday = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 59).getTime();
+  const endTom = endToday + 86400000;
+  if(due <= endToday) return "今天到期";
+  if(due <= endTom) return "明天到期";
+  const dt = new Date(due);
+  return (dt.getMonth() + 1) + "月" + dt.getDate() + "日到期";
+}
+function statusHtml(term){
+  const card = loadLib()[term];
+  if(!card) return "";
+  const reps = card.reps || 0;
+  const line = reps > 0
+    ? "已在词库 · 已复习 " + reps + " 次 · " + dueLabel(card.due || Date.now())
+    : "已存入词库 · 还没复习过";
+  return '<div style="display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap"><span class="small" style="background:#f4f4f4;border-radius:999px;padding:5px 12px">' + line + '</span>' +
+    '<button class="secondary" style="padding:6px 14px" data-action="review-this" data-term="' + escapeHtml(term) + '">复习这张</button></div>';
+}
 function detailHtml(term, d, gid){
   const gloss = d.familyGloss || {};
   const famWords = glossedFamily(d, term);
@@ -1704,6 +1722,7 @@ function detailHtml(term, d, gid){
     '<div><span class="word">' + (/\s/.test(term) ? glossWordSpans(term) : escapeHtml(term)) + '</span></div>' +
     '<div style="display:flex;align-items:center;margin-top:2px">' +
     (d.phonetic ? '<span class="phonetic">' + escapeHtml(sanitizePhonetic(d.phonetic)) + '</span>' : '') + speakBtn(term, d.audio) + '</div>' +
+    statusHtml(term) +
     (d.pos ? '<div class="pos" style="margin-top:10px">' + escapeHtml(d.pos) + '</div>' : '') +
     (d.zh ? '<div class="zh">' + escapeHtml(stripTags(d.zh)) + '</div>' : '') +
     ctxHtml(d) +
@@ -1720,7 +1739,6 @@ function detailHtml(term, d, gid){
     (morphText ? '<div class="meaning" style="margin-top:16px"><b>词根：</b>' + escapeHtml(morphText) + '</div>' : '') +
     (syns.length ? '<div class="meaning" style="margin-top:14px"><b>同近义词：</b>' + syns.map(escapeHtml).join('、') + '</div>' : '') +
     (etymText ? '<div class="meaning" style="margin-top:14px"><b>词源：</b>' + escapeHtml(etymText) + '</div>' : '') +
-    '<div class="small" style="margin-top:16px">✓ 已自动存入词库，会进入复习队列</div>' +
     '<div class="actions">' +
       '<button data-action="ai-deep" data-term="' + escapeHtml(term) + '">AI 深挖</button>' +
     '</div>' +
@@ -3153,6 +3171,16 @@ document.addEventListener("click", e => {
         }
         refreshAll();
       })();
+    }
+  }
+  else if(a === "review-this"){
+    const rt = el.dataset.term;
+    if(session){ toast("先完成手头这轮复习"); switchTab("review"); }
+    else if(rt){
+      undoState = null;
+      session = {queue: [rt], total: 1, done: 0, stats: {again: 0, hard: 0, good: 0, easy: 0}, current: null, showing: false, requeued: {}};
+      switchTab("review");
+      nextCard();
     }
   }
   else if(a === "open-book"){ switchTab("book"); }
