@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.45 — English Learning</title>
+<title>WordNest V3.6.46 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -57,7 +57,8 @@ nav button.active .ico{background:#111;color:#fff}
 .meaning{line-height:1.75;color:#111;font-size:15px}
 .example{background:#f4f4f4;padding:16px 18px;border-radius:14px;border-left:3px solid #111;margin-top:12px;line-height:1.7;font-size:15px}
 .ctxsense{margin-top:12px;background:#f4f4f4;border-left:3px solid #111;padding:10px 14px;font-size:16px;line-height:1.6}
-.bkw{font-weight:800;text-decoration:underline;text-underline-offset:3px}
+.bkw{font-weight:800;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.bkw.sel{background:#111;color:#fff;border-radius:4px;padding:0 3px;text-decoration:none}
 .storytext{font-size:17px;line-height:1.85;margin-top:10px}
 .bkchip{display:inline-block;line-height:1.5;vertical-align:top;border:1.5px solid #d1d5db;background:#fff;border-radius:999px;padding:7px 12px;font-size:14.5px;margin:0 6px 8px 0;cursor:pointer}
 .bkchip.sel{background:#111;color:#fff;border-color:#111}
@@ -368,7 +369,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.45 · 数据存本机</footer>
+<footer>WordNest V3.6.46 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -1525,7 +1526,7 @@ function storyHtml(story, targets){
     const inner = p.replace(/[A-Za-z']+/g, tok => {
       const low = tok.toLowerCase();
       const hit = tset.find(w => wordForms(w).includes(low));
-      if(hit) return '<span class="gw bkw" data-action="gloss-word" data-word="' + escapeHtml(hit) + '">' + escapeHtml(tok) + "</span>";
+      if(hit) return '<span class="gw bkw' + (bookSel.has(hit) ? " sel" : "") + '" data-action="book-pick" data-tword="' + escapeHtml(hit) + '">' + escapeHtml(tok) + "</span>";
       return '<span class="gw" data-action="gloss-word" data-word="' + escapeHtml(low) + '">' + escapeHtml(tok) + "</span>";
     });
     return '<p style="margin:0 0 10px">' + inner + "</p>";
@@ -1596,14 +1597,24 @@ function renderBook(){
     h += '<div class="storytext">' + storyHtml(grp.story, grp.words) + "</div>";
     if(grp.zh) h += '<details style="margin-top:6px"><summary class="small">看中文译文</summary><div class="small" style="margin-top:6px;line-height:1.8">' + escapeHtml(grp.zh) + "</div></details>";
     if(grp.missing && grp.missing.length) h += '<div class="small" style="margin-top:8px">（这些词故事里没用上：' + grp.missing.map(escapeHtml).join("、") + "，点选它们照样成卡）</div>";
-    h += '<div class="meaning" style="margin-top:12px">读完点出不认识的词：</div><div style="margin-top:8px">' +
+    h += '<div class="meaning" style="margin-top:12px">在故事里直接点不认识的词（点中变黑），或在下面点选：</div><div style="margin-top:8px">' +
       grp.words.map(w => { const e = bookEntry(w); return '<button class="bkchip' + (bookSel.has(w) ? " sel" : "") + '" data-action="book-toggle" data-word="' + escapeHtml(w) + '">' + escapeHtml(w) + (e ? ' <span class="z">' + escapeHtml(e[3]) + "</span>" : "") + "</button>"; }).join("") + "</div>" +
-      '<div class="actions"><button data-action="book-make">把选中的做成闪卡（' + bookSel.size + '）</button></div>' +
+      '<div class="actions"><button id="bookMakeBtn" data-action="book-make">把选中的做成闪卡（' + bookSel.size + '）</button></div>' +
       '<div class="actions"><button class="secondary" data-action="book-finish">其余都认识，完成本组</button><button class="secondary" data-action="book-known-all">整组都认识</button></div>';
   }
   body.innerHTML = h;
   const th = document.getElementById("bookTheme");
   if(th) th.addEventListener("change", () => { const s2 = bookState(); s2.theme = th.value; saveBookState(s2); toast("主题已设为「" + th.value + "」，下次生成时用"); });
+}
+function syncBookSelUI(){
+  document.querySelectorAll("[data-tword]").forEach(sp => {
+    sp.classList.toggle("sel", bookSel.has(sp.dataset.tword));
+  });
+  document.querySelectorAll('[data-action="book-toggle"]').forEach(ch => {
+    ch.classList.toggle("sel", bookSel.has(ch.dataset.word));
+  });
+  const mb = document.getElementById("bookMakeBtn");
+  if(mb) mb.textContent = "把选中的做成闪卡（" + bookSel.size + "）";
 }
 function finishBookGroup(restKnown){
   const st = bookState();
@@ -3209,10 +3220,11 @@ document.addEventListener("click", e => {
   else if(a === "book-gen"){ generateBookStory(); }
   else if(a === "book-known-all"){ finishBookGroup(true); }
   else if(a === "book-finish"){ finishBookGroup(true); }
-  else if(a === "book-toggle"){
-    const bw = el.dataset.word;
+  else if(a === "book-toggle" || a === "book-pick"){
+    const bw = el.dataset.word || el.dataset.tword;
+    if(!bw) return;
     if(bookSel.has(bw)) bookSel.delete(bw); else bookSel.add(bw);
-    renderBook();
+    syncBookSelUI();
   }
   else if(a === "book-make"){ makeBookCards(); }
   else if(a === "ocr-all"){
