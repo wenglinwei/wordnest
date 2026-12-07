@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.43 — English Learning</title>
+<title>WordNest V3.6.44 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -59,7 +59,7 @@ nav button.active .ico{background:#111;color:#fff}
 .ctxsense{margin-top:12px;background:#f4f4f4;border-left:3px solid #111;padding:10px 14px;font-size:16px;line-height:1.6}
 .bkw{font-weight:800;text-decoration:underline;text-underline-offset:3px}
 .storytext{font-size:17px;line-height:1.85;margin-top:10px}
-.bkchip{border:1.5px solid #d1d5db;background:#fff;border-radius:999px;padding:7px 12px;font-size:14.5px;margin:0 6px 8px 0;cursor:pointer}
+.bkchip{display:inline-block;line-height:1.5;vertical-align:top;border:1.5px solid #d1d5db;background:#fff;border-radius:999px;padding:7px 12px;font-size:14.5px;margin:0 6px 8px 0;cursor:pointer}
 .bkchip.sel{background:#111;color:#fff;border-color:#111}
 .bkchip .z{opacity:.65;font-size:13px}
 .tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
@@ -368,7 +368,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.43 · 数据存本机</footer>
+<footer>WordNest V3.6.44 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -1402,28 +1402,38 @@ async function aiLookup(term){
   return d;
 }
 
-async function aiChat(prompt, temp){
+let aiLastError = "";
+async function aiCallRaw(prompt, temp, timeoutMs){
   const s = aiSettings();
-  if(!s.key) return null;
-  const base = (s.base || "https://api.openai.com/v1").replace(/\/+$/,"");
+  if(!s.key){ aiLastError = "还没有填 API Key"; return null; }
+  const base = (s.base || "https://api.openai.com/v1").replace(/\/+$/, "");
   const model = s.model || "gpt-4o-mini";
   let actl = null, atimer = null;
-  try{ actl = new AbortController(); atimer = setTimeout(() => actl.abort(), 20000); }catch(e){}
+  try{ actl = new AbortController(); atimer = setTimeout(() => actl.abort(), timeoutMs || 20000); }catch(e){}
   try{
     const r = await fetch(base + "/chat/completions", {
       method: "POST",
-      headers: {"Content-Type":"application/json", "Authorization":"Bearer " + s.key},
-      body: JSON.stringify({model: model, messages:[{role:"user", content: prompt}], temperature: temp === undefined ? 0.3 : temp}),
+      headers: {"Content-Type": "application/json", "Authorization": "Bearer " + s.key},
+      body: JSON.stringify({model: model, messages: [{role: "user", content: prompt}], temperature: temp === undefined ? 0.3 : temp}),
       signal: actl ? actl.signal : undefined
     });
-    if(!r.ok) return null;
+    if(!r.ok){ aiLastError = "接口返回 " + r.status + (r.status === 401 ? "（Key 可能不对）" : r.status === 400 ? "（请求或模型名可能不对）" : ""); return null; }
     const j = await r.json();
     const txt = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content || "";
-    const m = txt.match(/\{[\s\S]*\}/);
-    return m ? JSON.parse(m[0]) : null;
-  }catch(e){ return null; }
+    if(!txt){ aiLastError = "AI 返回了空内容"; return null; }
+    aiLastError = "";
+    return String(txt);
+  }catch(e){ aiLastError = "连不上 AI 接口（网络或超时）"; return null; }
   finally{ if(atimer) clearTimeout(atimer); }
 }
+async function aiChat(prompt, temp){
+  const txt = await aiCallRaw(prompt, temp);
+  if(txt === null) return null;
+  const m = txt.match(/\{[\s\S]*\}/);
+  if(!m){ aiLastError = "AI 返回的格式不对"; return null; }
+  try{ return JSON.parse(m[0]); }catch(e){ aiLastError = "AI 返回的格式不对"; return null; }
+}
+async function aiRaw(prompt, temp, timeoutMs){ return aiCallRaw(prompt, temp, timeoutMs); }
 /* In-context sense: the dictionary's first sense is often not what the
    word means in the sentence the user actually met it in. When an AI key
    is configured, ask the AI for the meaning IN that sentence and store
@@ -1530,13 +1540,21 @@ async function generateBookStory(){
   const body = document.getElementById("bookBody");
   if(body) body.innerHTML = '<div class="meaning"><span class="spin"></span>正在用今天的 ' + words.length + ' 个词写故事…</div>';
   const theme = st.theme && st.theme !== "随机" ? " Theme: " + st.theme + "." : "";
-  const prompt = "You are a storyteller for a Chinese IELTS learner. Write one short, engaging story (200-260 words, plain B1-level English apart from the target words) that naturally uses ALL of these target words (any natural form of each word counts): " + words.join(", ") + "." + theme + " Reply with ONLY a JSON object: {\"title\":\"a short title\",\"story\":\"the story, one paragraph or a few, separated by \\n\",\"zh\":\"the full Chinese translation of the story\"}";
-  let out = await aiChat(prompt, 0.8);
-  if(!out || !out.story){ toast("故事生成失败，再试一次"); renderBook(); return; }
+  const prompt = "You are a storyteller for a Chinese IELTS learner. Write one short, engaging story (200-260 words, plain B1-level English apart from the target words) that naturally uses ALL of these target words (any natural form of each word counts): " + words.join(", ") + "." + theme + " Reply in EXACTLY this format and nothing else:\nTITLE: <a short title>\nSTORY:\n<the story>\nZH:\n<the full Chinese translation of the story>";
+  const raw = await aiRaw(prompt, 0.8, 60000);
+  if(raw === null){ toast("故事生成失败：" + (aiLastError || "未知原因")); renderBook(); return; }
+  const out = {title: "", story: "", zh: ""};
+  const tm = raw.match(/TITLE[:：]\s*(.*)/);
+  if(tm) out.title = tm[1].trim();
+  const sm = raw.split(/STORY[:：]/)[1] || "";
+  const sparts = sm.split(/\nZH[:：]/);
+  out.story = (sparts[0] || "").trim();
+  out.zh = (sparts[1] || "").trim();
+  if(!out.story){ toast("故事生成失败：AI 返回的格式不对"); renderBook(); return; }
   let missing = words.filter(w => !storyHasWord(out.story, w));
   if(missing.length){
-    const fix = await aiChat("Continue this story with 1-3 more sentences that naturally use ALL of these words: " + missing.join(", ") + ". Story so far: \"" + out.story.slice(-400) + "\" Reply with ONLY a JSON object: {\"story\":\"only the additional sentences\"}", 0.8);
-    if(fix && fix.story){ out.story = out.story + " " + fix.story; missing = words.filter(w => !storyHasWord(out.story, w)); }
+    const fix = await aiRaw("Continue this story with 1-3 more sentences that naturally use ALL of these words: " + missing.join(", ") + ". Story so far: \"" + out.story.slice(-400) + "\" Reply with ONLY the additional sentences as plain English text, no labels, no translation.", 0.8, 60000);
+    if(fix){ out.story = out.story + " " + fix.trim(); missing = words.filter(w => !storyHasWord(out.story, w)); }
   }
   st.group.title = out.title || "";
   st.group.story = out.story;
