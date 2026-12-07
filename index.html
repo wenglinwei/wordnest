@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.50 — English Learning</title>
+<title>WordNest V3.6.51 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -59,7 +59,8 @@ nav button.active .ico{background:#111;color:#fff}
 .ctxsense{margin-top:12px;background:#f4f4f4;border-left:3px solid #111;padding:10px 14px;font-size:16px;line-height:1.6}
 .bkw{display:inline-block;font-weight:800;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .bkw.sel{background:#111;color:#fff;border-radius:4px;padding:0 3px;text-decoration:none}
-.storytext [data-tword].sel{background:#111;color:#fff;border-radius:4px;padding:0 3px}
+.storytext [data-occ].sel{background:#111;color:#fff;border-radius:4px;padding:0 3px}
+.storytext .gw{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .storytext{font-size:17px;line-height:1.85;margin-top:10px}
 .storytext .gw{display:inline-block}
 .bkchip{display:inline-block;line-height:1.5;vertical-align:top;color:#111;border:1.5px solid #d1d5db;background:#fff;border-radius:999px;padding:7px 12px;font-size:14.5px;margin:0 6px 8px 0;cursor:pointer}
@@ -371,7 +372,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.50 · 数据存本机</footer>
+<footer>WordNest V3.6.51 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -1477,7 +1478,7 @@ const BOOK_SKIP = 120; /* the most basic words are skipped up front */
 let bookSel = new Set(); /* "w<occ>" = one word occurrence, "s<sent>" = a whole sentence */
 let bookOcc = [];        /* per render: [{key, sent}] for every word in the story */
 let bookSents = [];      /* per render: [sentenceText] */
-let bookSuppressClickUntil = 0;
+let bookSuppressClickUntil = 0, bookSuppressOcc = null;
 function bookState(){
   try{ return JSON.parse(localStorage.getItem("wordnest_book_v1") || "{}"); }catch(e){ return {}; }
 }
@@ -1540,7 +1541,8 @@ function storyHtml(story, targets){
         const occ = bookOcc.length;
         bookOcc.push({key: key, sent: sentIdx});
         const sel = bookSel.has("w" + occ) || bookSel.has("s" + sentIdx);
-        return '<span class="gw' + (hit ? " bkw" : "") + (sel ? " sel" : "") + '" data-action="book-pick" data-occ="' + occ + '">' + escapeHtml(tok) + "</span>";
+        if(hit) return '<span class="gw bkw' + (sel ? " sel" : "") + '" data-action="book-pick" data-occ="' + occ + '">' + escapeHtml(tok) + "</span>";
+        return '<span class="gw' + (sel ? " sel" : "") + '" data-action="gloss-word" data-word="' + escapeHtml(low) + '" data-occ="' + occ + '">' + escapeHtml(tok) + "</span>";
       });
     }).join("");
     return '<p style="margin:0 0 10px">' + inner + "</p>";
@@ -1621,7 +1623,7 @@ function renderBook(){
     h += '<div class="storytext">' + storyHtml(grp.story, grp.words) + "</div>";
     if(grp.zh) h += '<details style="margin-top:6px"><summary class="small">看中文译文</summary><div class="small" style="margin-top:6px;line-height:1.8">' + escapeHtml(grp.zh) + "</div></details>";
     if(grp.missing && grp.missing.length) h += '<div class="small" style="margin-top:8px">（这些词故事里没用上：' + grp.missing.map(escapeHtml).join("、") + "，点选它们照样成卡）</div>";
-    h += '<div class="meaning" style="margin-top:12px">点词：选中这一个词；长按：选中整句。选好后生成闪卡：</div>' +
+    h += '<div class="meaning" style="margin-top:12px">下划线词点一下＝选中；任何词长按＝选中这一个；轻点其他词＝看意思。选好后生成闪卡：</div>' +
       '<div class="actions"><button id="bookMakeBtn" data-action="book-make">把选中的做成闪卡（0）</button></div>' +
       '<div class="actions"><button class="secondary" data-action="book-finish">其余都认识，完成本组</button><button class="secondary" data-action="book-known-all">整组都认识</button></div>';
   }
@@ -1640,16 +1642,15 @@ function syncBookSelUI(){
 }
 let bookPressTimer = null, bookPressX = 0, bookPressY = 0;
 document.addEventListener("pointerdown", e => {
-  const sp = e.target && e.target.closest ? e.target.closest('[data-action="book-pick"]') : null;
+  const sp = e.target && e.target.closest ? e.target.closest('[data-occ]') : null;
   if(!sp) return;
   bookPressX = e.clientX; bookPressY = e.clientY;
   if(bookPressTimer) clearTimeout(bookPressTimer);
   bookPressTimer = setTimeout(() => {
     bookPressTimer = null;
     bookSuppressClickUntil = Date.now() + 700;
-    const o = bookOcc[+sp.dataset.occ];
-    if(!o) return;
-    const k = "s" + o.sent;
+    bookSuppressOcc = sp.dataset.occ;
+    const k = "w" + sp.dataset.occ;
     if(bookSel.has(k)) bookSel.delete(k); else bookSel.add(k);
     syncBookSelUI();
   }, 500);
@@ -3173,7 +3174,10 @@ document.addEventListener("click", e => {
     el.classList.add("on");
   }
   else if(a === "retry-search"){ const t = el.dataset.term; if(t) search(t); }
-  else if(a === "gloss-word"){ showGloss(el.dataset.word, el); }
+  else if(a === "gloss-word"){
+    if(el.dataset.occ !== undefined && Date.now() < bookSuppressClickUntil && String(el.dataset.occ) === String(bookSuppressOcc)) return; /* that tap was a long-press pick */
+    showGloss(el.dataset.word, el);
+  }
   else if(a === "gloss-speak"){ speak(el.dataset.word); }
   else if(a === "gloss-open"){ const w2 = el.dataset.word; hideGloss(); search(w2); }
   else if(a === "cloze-focus"){ const ct = document.getElementById("clozeType"); if(ct){ try{ ct.focus(); ct.scrollIntoView({block: "center", behavior: "smooth"}); }catch(e){} } }
@@ -3287,7 +3291,7 @@ document.addEventListener("click", e => {
   else if(a === "book-known-all"){ finishBookGroup(true); }
   else if(a === "book-finish"){ finishBookGroup(true); }
   else if(a === "book-pick"){
-    if(Date.now() < bookSuppressClickUntil) return; /* that press was a long-press sentence pick */
+    if(Date.now() < bookSuppressClickUntil && String(el.dataset.occ) === String(bookSuppressOcc)) return; /* that press was a long-press pick */
     const k = "w" + el.dataset.occ;
     if(bookSel.has(k)) bookSel.delete(k); else bookSel.add(k);
     syncBookSelUI();
