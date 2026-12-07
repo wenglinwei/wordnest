@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.36 — English Learning</title>
+<title>WordNest V3.6.37 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -339,7 +339,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.36 · 数据存本机</footer>
+<footer>WordNest V3.6.37 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -661,7 +661,7 @@ function youdaoVoiceUrl(text){
 /* Playback sources are used through <audio> elements, NOT fetch():
    Youdao and Baidu send no CORS headers, so a browser fetch() from this
    page is refused even when the server is perfectly reachable (his
-   V3.6.36 diagnostic: both "连不上" in ~0.5s while the same endpoints
+   V3.6.37 diagnostic: both "连不上" in ~0.5s while the same endpoints
    play fine as elements). The race is element-based again, with the
    patience his network actually needs: the losing sources in the old
    1.8s race were slow, not dead. The dictionary-recording host is
@@ -779,7 +779,10 @@ function playDictVoice(text, gen){
 function speakTTS(text, gen){
   if(!("speechSynthesis" in window)){ toast("这个浏览器不支持语音朗读"); return; }
   const synth = speechSynthesis;
-  try{ synth.cancel(); }catch(e){} /* a stuck utterance must not block the queue */
+  /* No cancel() up front: iOS processes cancel asynchronously, and an
+     utterance submitted in the same tick can be swallowed by it — one
+     plausible cause of the synth starting only sometimes. doSpeak
+     cancels with a beat when the engine is genuinely busy. */
   const words = String(text).trim().split(/\s+/).length;
   let attempt = 0, nudge = null;
   const stopNudge = () => { if(nudge){ clearInterval(nudge); nudge = null; } };
@@ -2931,12 +2934,20 @@ async function runAudioDiag(){
   diagLine("3. 词典录音：" + (dictUrl ? await testLoadUrl(dictUrl, 4000) : "✗ 词典服务器连不上"));
   const sres = await new Promise(res => {
     if(!("speechSynthesis" in window)) return res("✗ 浏览器不支持");
-    let done = false;
-    const u = new SpeechSynthesisUtterance("courage");
-    u.onstart = () => { if(!done){ done = true; try{ speechSynthesis.cancel(); }catch(e){} res("✓ 能启动"); } };
-    u.onerror = () => { if(!done){ done = true; res("✗ 启动出错"); } };
-    try{ speechSynthesis.cancel(); speechSynthesis.speak(u); }catch(e){ return res("✗ 启动出错"); }
-    setTimeout(() => { if(!done){ done = true; try{ speechSynthesis.cancel(); }catch(e){} res("✗ 2.5 秒没启动（静音开着时就会这样）"); } }, 2500);
+    let attempt = 0;
+    const tryOnce = () => {
+      attempt++;
+      let done = false;
+      const u = new SpeechSynthesisUtterance("courage");
+      u.onstart = () => { if(!done){ done = true; try{ speechSynthesis.cancel(); }catch(e){} res("✓ 能启动" + (attempt > 1 ? "（第 2 次才启动）" : "")); } };
+      u.onerror = () => { if(!done){ done = true; retry(); } };
+      const submit = () => { try{ speechSynthesis.speak(u); }catch(e){ if(!done){ done = true; retry(); } }
+        setTimeout(() => { if(!done){ done = true; retry(); } }, 1400); };
+      const retry = () => { if(attempt < 2){ try{ speechSynthesis.cancel(); }catch(e){} setTimeout(tryOnce, 150); } else res("✗ 两次都没启动"); };
+      if(speechSynthesis.speaking || speechSynthesis.pending){ try{ speechSynthesis.cancel(); }catch(e){} setTimeout(submit, 150); }
+      else submit();
+    };
+    tryOnce();
   });
   diagLine("4. 系统朗读：" + sres);
   diagLine("系统声音数量：" + (("speechSynthesis" in window) ? speechSynthesis.getVoices().length : 0));
