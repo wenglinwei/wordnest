@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.44 — English Learning</title>
+<title>WordNest V3.6.45 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -368,7 +368,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.44 · 数据存本机</footer>
+<footer>WordNest V3.6.45 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -1539,7 +1539,8 @@ async function generateBookStory(){
   const words = st.group.words;
   const body = document.getElementById("bookBody");
   if(body) body.innerHTML = '<div class="meaning"><span class="spin"></span>正在用今天的 ' + words.length + ' 个词写故事…</div>';
-  const theme = st.theme && st.theme !== "随机" ? " Theme: " + st.theme + "." : "";
+  const THEME_GUIDE = {"信仰生活（现代故事）": "The story is about ordinary people in modern, present-day life, told in a contemporary voice. It may naturally include elements of Christian faith (such as prayer, church, gratitude, forgiveness, or a moral choice), but do NOT retell, adapt, or imitate any Bible story, biblical character, or biblical event."};
+  const theme = st.theme && st.theme !== "随机" ? " " + (THEME_GUIDE[st.theme] || ("Theme: " + st.theme + ".")) : "";
   const prompt = "You are a storyteller for a Chinese IELTS learner. Write one short, engaging story (200-260 words, plain B1-level English apart from the target words) that naturally uses ALL of these target words (any natural form of each word counts): " + words.join(", ") + "." + theme + " Reply in EXACTLY this format and nothing else:\nTITLE: <a short title>\nSTORY:\n<the story>\nZH:\n<the full Chinese translation of the story>";
   const raw = await aiRaw(prompt, 0.8, 60000);
   if(raw === null){ toast("故事生成失败：" + (aiLastError || "未知原因")); renderBook(); return; }
@@ -1570,6 +1571,7 @@ function renderBook(){
   const list = bookList();
   if(!list){ body.innerHTML = '<div class="meaning"><span class="spin"></span>正在加载词书…</div>'; loadBookData(); return; }
   const st = bookState();
+  if(st.theme === "圣经故事风格"){ st.theme = "信仰生活（现代故事）"; saveBookState(st); }
   st.seen = st.seen || {};
   if(!st.group){
     const g = nextBookGroup(st);
@@ -1583,7 +1585,7 @@ function renderBook(){
   const cardN = Object.values(st.seen).filter(v => v === 2).length;
   let h = '<div class="small">已处理 ' + doneN + ' / ' + total + ' 词 · 已成卡 ' + cardN + ' 张（词表按词频排列，已跳过最基础的 ' + BOOK_SKIP + ' 个）</div>';
   h += '<div class="field" style="margin-top:10px"><label>故事主题</label><select id="bookTheme" style="width:100%;border:1.5px solid #e5e7eb;border-radius:12px;padding:11px 12px;font-size:16px;background:#fff">' +
-    ["随机","校园","职场","旅行","侦探","科幻","圣经故事风格"].map(x => '<option value="' + x + '"' + (st.theme === x ? " selected" : "") + ">" + x + "</option>").join("") + "</select></div>";
+    ["随机","校园","职场","旅行","侦探","科幻","信仰生活（现代故事）"].map(x => '<option value="' + x + '"' + (st.theme === x ? " selected" : "") + ">" + x + "</option>").join("") + "</select></div>";
   if(!grp.story){
     h += '<div class="meaning" style="margin-top:6px">今天的 ' + grp.words.length + ' 个词：</div><div style="margin-top:8px">' +
       grp.words.map(w => { const e = bookEntry(w); return '<span class="bkchip">' + escapeHtml(w) + (e ? ' <span class="z">' + escapeHtml(e[3]) + "</span>" : "") + "</span>"; }).join("") + "</div>" +
