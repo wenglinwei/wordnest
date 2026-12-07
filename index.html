@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.49 — English Learning</title>
+<title>WordNest V3.6.50 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -371,7 +371,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.49 · 数据存本机</footer>
+<footer>WordNest V3.6.50 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -1474,7 +1474,10 @@ async function enrichCtxSense(term){
    with the story sentence as their context, exactly like photo
    capture. Data: book.js (ECDICT ielts tags), lazy-loaded on entry. */
 const BOOK_SKIP = 120; /* the most basic words are skipped up front */
-let bookSel = new Set();
+let bookSel = new Set(); /* "w<occ>" = one word occurrence, "s<sent>" = a whole sentence */
+let bookOcc = [];        /* per render: [{key, sent}] for every word in the story */
+let bookSents = [];      /* per render: [sentenceText] */
+let bookSuppressClickUntil = 0;
 function bookState(){
   try{ return JSON.parse(localStorage.getItem("wordnest_book_v1") || "{}"); }catch(e){ return {}; }
 }
@@ -1524,15 +1527,34 @@ function storySentenceFor(story, w){
 }
 function storyHtml(story, targets){
   const tset = targets || [];
+  bookOcc = []; bookSents = [];
   return String(story || "").split(/\n+/).filter(p => p.trim()).map(p => {
-    const inner = p.replace(/[A-Za-z']+/g, tok => {
-      const low = tok.toLowerCase();
-      const hit = tset.find(w => wordForms(w).includes(low));
-      const key = hit || low;
-      return '<span class="gw' + (hit ? " bkw" : "") + (bookSel.has(key) ? " sel" : "") + '" data-action="book-pick" data-tword="' + escapeHtml(key) + '">' + escapeHtml(tok) + "</span>";
-    });
+    const chunks = p.match(/[^.!?]+(?:[.!?]+["']?|$)/g) || [p];
+    const inner = chunks.map(chunk => {
+      const sentIdx = bookSents.length;
+      bookSents.push(chunk.trim());
+      return chunk.replace(/[A-Za-z']+/g, tok => {
+        const low = tok.toLowerCase();
+        const hit = tset.find(w => wordForms(w).includes(low));
+        const key = hit || low;
+        const occ = bookOcc.length;
+        bookOcc.push({key: key, sent: sentIdx});
+        const sel = bookSel.has("w" + occ) || bookSel.has("s" + sentIdx);
+        return '<span class="gw' + (hit ? " bkw" : "") + (sel ? " sel" : "") + '" data-action="book-pick" data-occ="' + occ + '">' + escapeHtml(tok) + "</span>";
+      });
+    }).join("");
     return '<p style="margin:0 0 10px">' + inner + "</p>";
   }).join("");
+}
+function bookPlan(){
+  const sents = [];
+  bookSel.forEach(x => { if(x[0] === "s") sents.push(+x.slice(1)); });
+  const sentSet = new Set(sents);
+  const words = new Map();
+  bookOcc.forEach((o, i) => {
+    if(bookSel.has("w" + i) && !sentSet.has(o.sent) && !words.has(o.key)) words.set(o.key, bookSents[o.sent] || "");
+  });
+  return {words: words, sents: sents};
 }
 async function generateBookStory(){
   const s = aiSettings();
@@ -1599,24 +1621,47 @@ function renderBook(){
     h += '<div class="storytext">' + storyHtml(grp.story, grp.words) + "</div>";
     if(grp.zh) h += '<details style="margin-top:6px"><summary class="small">看中文译文</summary><div class="small" style="margin-top:6px;line-height:1.8">' + escapeHtml(grp.zh) + "</div></details>";
     if(grp.missing && grp.missing.length) h += '<div class="small" style="margin-top:8px">（这些词故事里没用上：' + grp.missing.map(escapeHtml).join("、") + "，点选它们照样成卡）</div>";
-    h += '<div class="meaning" style="margin-top:12px">在故事里点任何不认识的词（点中变黑），选好后生成闪卡：</div>' +
-      '<div class="actions"><button id="bookMakeBtn" data-action="book-make">把选中的做成闪卡（' + bookSel.size + '）</button></div>' +
+    h += '<div class="meaning" style="margin-top:12px">点词：选中这一个词；长按：选中整句。选好后生成闪卡：</div>' +
+      '<div class="actions"><button id="bookMakeBtn" data-action="book-make">把选中的做成闪卡（0）</button></div>' +
       '<div class="actions"><button class="secondary" data-action="book-finish">其余都认识，完成本组</button><button class="secondary" data-action="book-known-all">整组都认识</button></div>';
   }
   body.innerHTML = h;
   const th = document.getElementById("bookTheme");
   if(th) th.addEventListener("change", () => { const s2 = bookState(); s2.theme = th.value; saveBookState(s2); toast("主题已设为「" + th.value + "」，下次生成时用"); });
+  syncBookSelUI();
 }
 function syncBookSelUI(){
-  document.querySelectorAll("[data-tword]").forEach(sp => {
-    sp.classList.toggle("sel", bookSel.has(sp.dataset.tword));
-  });
-  document.querySelectorAll('[data-action="book-toggle"]').forEach(ch => {
-    ch.classList.toggle("sel", bookSel.has(ch.dataset.word));
+  document.querySelectorAll("[data-occ]").forEach(sp => {
+    const o = bookOcc[+sp.dataset.occ];
+    sp.classList.toggle("sel", !!o && (bookSel.has("w" + sp.dataset.occ) || bookSel.has("s" + o.sent)));
   });
   const mb = document.getElementById("bookMakeBtn");
-  if(mb) mb.textContent = "把选中的做成闪卡（" + bookSel.size + "）";
+  if(mb){ const plan = bookPlan(); mb.textContent = "把选中的做成闪卡（" + (plan.words.size + plan.sents.length) + "）"; }
 }
+let bookPressTimer = null, bookPressX = 0, bookPressY = 0;
+document.addEventListener("pointerdown", e => {
+  const sp = e.target && e.target.closest ? e.target.closest('[data-action="book-pick"]') : null;
+  if(!sp) return;
+  bookPressX = e.clientX; bookPressY = e.clientY;
+  if(bookPressTimer) clearTimeout(bookPressTimer);
+  bookPressTimer = setTimeout(() => {
+    bookPressTimer = null;
+    bookSuppressClickUntil = Date.now() + 700;
+    const o = bookOcc[+sp.dataset.occ];
+    if(!o) return;
+    const k = "s" + o.sent;
+    if(bookSel.has(k)) bookSel.delete(k); else bookSel.add(k);
+    syncBookSelUI();
+  }, 500);
+});
+document.addEventListener("pointermove", e => {
+  if(bookPressTimer && (Math.abs(e.clientX - bookPressX) > 12 || Math.abs(e.clientY - bookPressY) > 12)){
+    clearTimeout(bookPressTimer); bookPressTimer = null;
+  }
+}, {passive: true});
+["pointerup", "pointercancel"].forEach(ev => document.addEventListener(ev, () => {
+  if(bookPressTimer){ clearTimeout(bookPressTimer); bookPressTimer = null; }
+}, {passive: true}));
 function finishBookGroup(restKnown){
   const st = bookState();
   if(!st.group) return;
@@ -1630,11 +1675,24 @@ function finishBookGroup(restKnown){
 }
 async function makeBookCards(){
   const st = bookState();
-  if(!st.group || !bookSel.size) return;
-  const words = Array.from(bookSel);
+  if(!st.group) return;
+  const plan = bookPlan();
+  if(!plan.words.size && !plan.sents.length) return;
   const lib = loadLib();
+  const made = [];
   cardSource = "book";
-  words.forEach(w => {
+  plan.sents.forEach(j => {
+    const sText = bookSents[j];
+    if(!sText) return;
+    const c = ensureCard(lib, sText);
+    const d = Object.assign({}, c.detail || {});
+    d.meaning = d.meaning || ""; d.example = d.example || "";
+    d.family = d.family || []; d.root = d.root || "";
+    d.source = "book"; d.v = 2;
+    c.detail = d;
+    made.push(sText);
+  });
+  plan.words.forEach((sentText, w) => {
     const c = ensureCard(lib, w);
     const e = bookEntry(w);
     const d = Object.assign({}, c.detail || {});
@@ -1648,20 +1706,20 @@ async function makeBookCards(){
     d.meaning = d.meaning || ""; d.example = d.example || "";
     d.family = d.family || []; d.root = d.root || "";
     d.source = "book"; d.v = 2;
-    const sent = st.group.story ? storySentenceFor(st.group.story, w) : "";
-    if(sent) d.ctxSentence = sent;
+    if(sentText) d.ctxSentence = sentText;
     c.detail = d;
     if(e){ st.seen = st.seen || {}; st.seen[w] = 2; }
+    made.push(w);
   });
   cardSource = "search";
   saveLib(lib);
   saveBookState(st);
   bookSel = new Set();
-  toast("已生成 " + words.length + " 张闪卡");
+  toast("已生成 " + made.length + " 张闪卡");
   refreshAll();
   renderBook();
   (async () => {
-    for(const term of words){
+    for(const term of made){
       try{
         const on = await fetchOnline(term);
         if(on){
@@ -3228,10 +3286,10 @@ document.addEventListener("click", e => {
   else if(a === "book-gen"){ generateBookStory(); }
   else if(a === "book-known-all"){ finishBookGroup(true); }
   else if(a === "book-finish"){ finishBookGroup(true); }
-  else if(a === "book-toggle" || a === "book-pick"){
-    const bw = el.dataset.word || el.dataset.tword;
-    if(!bw) return;
-    if(bookSel.has(bw)) bookSel.delete(bw); else bookSel.add(bw);
+  else if(a === "book-pick"){
+    if(Date.now() < bookSuppressClickUntil) return; /* that press was a long-press sentence pick */
+    const k = "w" + el.dataset.occ;
+    if(bookSel.has(k)) bookSel.delete(k); else bookSel.add(k);
     syncBookSelUI();
   }
   else if(a === "book-make"){ makeBookCards(); }
