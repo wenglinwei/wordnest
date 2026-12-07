@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.37 — English Learning</title>
+<title>WordNest V3.6.38 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -325,6 +325,12 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 <div id="diagOut" class="small" style="white-space:pre-line;margin-top:8px;line-height:1.9"></div>
 </div>
 <div class="card">
+<h2>📊 内测报告</h2>
+<div class="small">这里记的是你使用 WordNest 的简单数字（打开天数、复习张数、新词来源），只存在这台手机里，不会自动上传。参加内测的话，点「复制报告」，粘贴发给邀请你内测的人就行。统计从这个版本开始，之前的没计入。</div>
+<div id="betaReport" class="small" style="white-space:pre-line;margin-top:8px;line-height:1.9"></div>
+<div class="actions"><button class="secondary" id="betaCopyBtn">复制报告</button></div>
+</div>
+<div class="card">
 <h2>🔊 复习</h2>
 <label style="display:flex;gap:8px;align-items:center;font-size:15px;color:#374151"><input type="checkbox" id="autoSpeak" checked> 闪卡出现时自动朗读单词</label>
 </div>
@@ -339,7 +345,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.37 · 数据存本机</footer>
+<footer>WordNest V3.6.38 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -471,8 +477,62 @@ function loadLib(){
   }catch(e){ return {}; }
 }
 function saveLib(x){ localStorage.setItem(KEY_V2, JSON.stringify(x)); }
+/* Beta stats: tiny per-day counters kept ONLY on this phone (opens,
+   cards graded, new cards by source). Nothing is uploaded anywhere;
+   the owner can copy a summary from Settings and send it himself. */
+let cardSource = "search";
+function statDayKey(d){ d = d || new Date(); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); }
+function loadStats(){ try{ return JSON.parse(localStorage.getItem("wordnest_stats_v1") || "{}"); }catch(e){ return {}; } }
+function saveStats(s){ try{ localStorage.setItem("wordnest_stats_v1", JSON.stringify(s)); }catch(e){} }
+function bumpStat(field, n){
+  const s = loadStats(); const k = statDayKey();
+  if(!s.days) s.days = {};
+  if(!s.firstDay) s.firstDay = k;
+  const day = s.days[k] || (s.days[k] = {open: 0, graded: 0, cap: 0, search: 0});
+  day[field] = (day[field] || 0) + (n === undefined ? 1 : n);
+  const keys = Object.keys(s.days).sort();
+  while(keys.length > 180){ delete s.days[keys.shift()]; }
+  saveStats(s);
+}
+function statOpen(){ bumpStat("open"); }
+function betaReportText(){
+  const s = loadStats(); const days = s.days || {};
+  const totalCards = Object.keys(loadLib()).length;
+  const today = new Date(); today.setHours(0, 0, 0, 0);
+  let openDays = 0, gradedAll = 0, capAll = 0, searchAll = 0, lastDay = "";
+  let l7Open = 0, l7ReviewDays = 0, l7Graded = 0;
+  Object.keys(days).forEach(k => {
+    const r = days[k];
+    if(r.open) openDays++;
+    gradedAll += r.graded || 0; capAll += r.cap || 0; searchAll += r.search || 0;
+    if(k > lastDay) lastDay = k;
+    const diff = Math.round((today - new Date(k + "T00:00:00")) / 86400000);
+    if(diff >= 0 && diff < 7){ if(r.open) l7Open++; if(r.graded){ l7ReviewDays++; l7Graded += r.graded; } }
+  });
+  const added = capAll + searchAll;
+  const capPct = added ? Math.round(capAll / added * 100) : 0;
+  return ["WordNest 内测报告",
+    "开始使用：" + (s.firstDay || "今天"),
+    "最近使用：" + (lastDay || "今天"),
+    "累计打开天数：" + openDays + " 天",
+    "最近 7 天：打开 " + l7Open + " 天 · 复习 " + l7ReviewDays + " 天 · 共 " + l7Graded + " 张",
+    "词库总数：" + totalCards + " 张",
+    "新增单词：" + added + " 个（拍照 " + capAll + " · 查词 " + searchAll + "），拍照占比 " + capPct + "%",
+    "累计复习：" + gradedAll + " 张次"].join("\n");
+}
+function renderBetaReport(){ const el = document.getElementById("betaReport"); if(el) el.textContent = betaReportText(); }
+async function copyBetaReport(){
+  const text = betaReportText();
+  try{ await navigator.clipboard.writeText(text); toast("报告已复制，去微信粘贴发送就行"); return; }catch(e){}
+  const ta = document.createElement("textarea");
+  ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+  document.body.appendChild(ta); ta.select();
+  try{ document.execCommand("copy"); toast("报告已复制，去微信粘贴发送就行"); }
+  catch(e){ toast("自动复制没成，请长按报告文字手动复制"); }
+  ta.remove();
+}
 function ensureCard(lib, term){
-  if(!lib[term]) lib[term] = newCard(term);
+  if(!lib[term]){ lib[term] = newCard(term); try{ bumpStat(cardSource === "capture" ? "cap" : "search"); }catch(e){} }
   return lib[term];
 }
 
@@ -661,7 +721,7 @@ function youdaoVoiceUrl(text){
 /* Playback sources are used through <audio> elements, NOT fetch():
    Youdao and Baidu send no CORS headers, so a browser fetch() from this
    page is refused even when the server is perfectly reachable (his
-   V3.6.37 diagnostic: both "连不上" in ~0.5s while the same endpoints
+   V3.6.38 diagnostic: both "连不上" in ~0.5s while the same endpoints
    play fine as elements). The race is element-based again, with the
    patience his network actually needs: the losing sources in the old
    1.8s race were slow, not dead. The dictionary-recording host is
@@ -1787,6 +1847,7 @@ function gradeCurrent(grade){
   undoState = {term: term, prev: prev, grade: grade, sessionRef: session,
     statsBefore: Object.assign({}, session.stats), doneBefore: session.done, totalBefore: session.total};
   applyGrade(card, grade); saveLib(lib);
+  try{ bumpStat("graded"); }catch(e){}
   session.stats[grade]++; session.done++;
   if(grade === "easy") celebrate();
   const ds = loadDayStats(); ds.done++;
@@ -2596,6 +2657,7 @@ function switchTab(name){
   ["search","capture","review","library","settings","stats"].forEach(id =>
     document.getElementById(id + "Tab").classList.toggle("hidden", id !== name));
   if(name === "library") renderLibrary();
+  if(name === "settings") renderBetaReport();
   if(name === "stats") renderStats();
   if(name === "review" && !session){
     const libR = loadLib();
@@ -2705,6 +2767,7 @@ document.addEventListener("click", e => {
       const groups = computeGroups(captureState.tokens, captureState.splitSet);
       const batchId = Date.now();
       const lib = loadLib(); const terms = groups.map(g => g.text);
+      cardSource = "capture";
       groups.forEach(g => {
         const c = ensureCard(lib, g.text);
         c.detail = Object.assign({}, c.detail || {});
@@ -2715,6 +2778,7 @@ document.addEventListener("click", e => {
         c.detail.source = src;
         c.batch = batchId;
       });
+      cardSource = "search";
       saveLib(lib);
       window.__lastBatch = terms;
       const doneKind = captureState ? captureState.kind : "photo";
@@ -2953,6 +3017,9 @@ async function runAudioDiag(){
   diagLine("系统声音数量：" + (("speechSynthesis" in window) ? speechSynthesis.getVoices().length : 0));
 }
 document.getElementById("diagBtn").addEventListener("click", runAudioDiag);
+document.getElementById("betaCopyBtn").addEventListener("click", copyBetaReport);
+try{ statOpen(); }catch(e){}
+renderBetaReport();
 document.getElementById("libFilter").addEventListener("input", renderLibrary);
 let wStep = 0;
 function wShow(i){
