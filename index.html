@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.33 — English Learning</title>
+<title>WordNest V3.6.34 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -320,7 +320,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 <div class="card">
 <h2>🔧 发音自检</h2>
-<div class="small">发音慢或不出声时点「开始自检」：逐个量每个发音来源的载入速度，再试系统朗读。把结果截图发给我，另外告诉我测时静音是开是关。</div>
+<div class="small">发音慢或不出声时点「开始自检」：逐个量每个发音来源把声音载入手机的速度，再试系统朗读。把结果截图发给我，另外告诉我测时静音是开是关。</div>
 <div class="actions"><button class="secondary" id="diagBtn">开始自检</button></div>
 <div id="diagOut" class="small" style="white-space:pre-line;margin-top:8px;line-height:1.9"></div>
 </div>
@@ -339,7 +339,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.33 · 数据存本机</footer>
+<footer>WordNest V3.6.34 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -654,39 +654,50 @@ function baiduTtsUrl(text){
 function youdaoVoiceUrl(text){
   return "https://dict.youdao.com/dictvoice?audio=" + encodeURIComponent(text) + "&type=2";
 }
-/* On a slow network the old element race lost twice over: each <audio>
-   element buffered on its own schedule, and the 1.8s cap discarded
-   sources that were merely slow, not dead (his report: the sound DOES
-   come, just badly delayed). Now the sources race as plain downloads;
-   the first complete file wins, plays from a local blob (no further
-   network in the way), and is cached so the next play of the same word
-   is instant. A 4.5s ceiling hands over to the synth instead of
-   stretching the silence forever. */
-const audioBlobCache = new Map();
-function fetchAudioBlob(url, ms){
-  if(audioBlobCache.has(url)) return Promise.resolve(audioBlobCache.get(url));
-  const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), ms || 6000);
-  return fetch(url, { signal: ctrl.signal }).then(r => { clearTimeout(to); if(!r.ok) throw new Error("http"); return r.blob(); })
-    .then(b => { if(!b || !b.size) throw new Error("empty");
-      const u = URL.createObjectURL(b);
-      if(audioBlobCache.size > 40){ const k0 = audioBlobCache.keys().next().value; try{ URL.revokeObjectURL(audioBlobCache.get(k0)); }catch(e){} audioBlobCache.delete(k0); }
-      audioBlobCache.set(url, u); return u; });
-}
-function playFetchedRace(urls, onFail, gen){
+/* Playback sources are used through <audio> elements, NOT fetch():
+   Youdao and Baidu send no CORS headers, so a browser fetch() from this
+   page is refused even when the server is perfectly reachable (his
+   V3.6.34 diagnostic: both "连不上" in ~0.5s while the same endpoints
+   play fine as elements). The race is element-based again, with the
+   patience his network actually needs: the losing sources in the old
+   1.8s race were slow, not dead. The dictionary-recording host is
+   flaky (200/403/404 varies), so it races but is never counted on. */
+function playRace(urls, onFail, gen){
   setPlaybackSession();
-  if(!urls.length){ onFail(); return; }
-  let done = false, left = urls.length;
-  const win = u => { if(done || gen !== playGen) return; done = true; playAudioUrl(u, onFail, gen); };
-  const lose = () => { if(done) return; left--; if(left <= 0 && gen === playGen) onFail(); };
-  urls.forEach(u => { fetchAudioBlob(u, 6000).then(win).catch(lose); });
-  setTimeout(() => { if(!done && gen === playGen){ done = true; onFail(); } }, 4500);
+  if(currentAudio){ try{ currentAudio.pause(); }catch(e){} } /* a new text silences the old one */
+  let settled = false;
+  const flags = urls.map(() => false);
+  const players = urls.map((u, i) => {
+    const au = new Audio(u); liveAudios.add(au);
+    const failOne = () => { if(flags[i]) return; flags[i] = true;
+      if(!settled && gen === playGen && flags.every(Boolean)){ settled = true; onFail(); } };
+    au.onplaying = () => {
+      if(gen !== playGen || settled){ try{ au.pause(); }catch(e){} return; }
+      settled = true;
+      players.forEach((p, j) => { if(j !== i){ try{ p.pause(); }catch(e){} } });
+      currentAudio = au;
+      au.onended = () => markEnded(gen);
+    };
+    au.onerror = failOne;
+    try{ const p = au.play(); if(p && p.catch) p.catch(failOne); }catch(e){ failOne(); }
+    return au;
+  });
+  currentAudio = players[0];
+  setTimeout(() => {
+    if(settled || gen !== playGen) return;
+    settled = true;
+    players.forEach(p => { try{ p.pause(); }catch(e){} });
+    onFail();
+  }, 4000);
 }
+const warmSet = new Set();
 function prefetchAudio(text, audioUrl){
   if(!text || /\s/.test(text) || ttsSettings().key) return;
   const urls = [];
   if(audioUrl) urls.push(audioUrl);
   urls.push(youdaoVoiceUrl(text));
-  urls.forEach(u => { fetchAudioBlob(u, 9000).catch(() => {}); });
+  urls.forEach(u => { if(warmSet.has(u)) return; warmSet.add(u);
+    try{ const au = new Audio(); au.preload = "auto"; au.src = u; au.load(); }catch(e){} });
 }
 function speakAuto(text, gen){
   /* Voice order: the user's own Azure neural voice (human-like, and as an
@@ -712,12 +723,12 @@ function speak(text, audioUrl){
   const gen = ++playGen; playState = { text, gen, at: Date.now() };
   if(!/\s/.test(text) && !ttsSettings().key){
     /* single word: dictionary recording (if any), Youdao's dedicated
-       voice endpoint and Baidu race as downloads; first file in wins */
+       voice endpoint and Baidu race as <audio> elements */
     const urls = [];
     if(audioUrl) urls.push(audioUrl);
     urls.push(youdaoVoiceUrl(text));
     urls.push(baiduTtsUrl(text));
-    playFetchedRace(urls, () => speakTTS(text, gen), gen);
+    playRace(urls, () => speakTTS(text, gen), gen);
     return;
   }
   if(audioUrl){ playAudioUrl(audioUrl, () => speakAuto(text, gen), gen); return; }
@@ -2856,28 +2867,31 @@ function testAudioUrl(url, ms){
     try{ const p = au.play(); if(p && p.catch) p.catch(() => fin(false, "被系统拦截")); }catch(e){ fin(false, "被系统拦截"); }
   });
 }
-async function timeFetch(url){
-  const t0 = Date.now();
-  try{
-    const r = await fetch(url);
-    if(!r.ok) return "✗ 服务器返回 " + r.status + "（" + ((Date.now() - t0) / 1000).toFixed(1) + " 秒）";
-    const b = await r.blob();
-    if(!b.size) return "✗ 拿到空文件";
-    return "✓ " + (b.size / 1024).toFixed(0) + "KB，" + ((Date.now() - t0) / 1000).toFixed(1) + " 秒载入";
-  }catch(e){ return "✗ 连不上（" + ((Date.now() - t0) / 1000).toFixed(1) + " 秒）"; }
+function testLoadUrl(url, ms){
+  return new Promise(res => {
+    const t0 = Date.now(); let done = false;
+    const au = new Audio(); au.preload = "auto";
+    const fin = (ok, why) => { if(done) return; done = true; try{ au.pause(); }catch(e){}
+      res((ok ? "✓ " : "✗ ") + ((Date.now() - t0) / 1000).toFixed(1) + " 秒" + (ok ? "载入" : "：" + why)); };
+    au.oncanplay = () => fin(true);
+    au.onerror = () => fin(false, "加载失败");
+    setTimeout(() => fin(false, (ms / 1000) + " 秒没载入"), ms);
+    au.src = url;
+    try{ au.load(); }catch(e){ fin(false, "加载失败"); }
+  });
 }
 async function runAudioDiag(){
   const out = document.getElementById("diagOut"); if(out) out.textContent = "";
   setPlaybackSession();
-  diagLine("自检开始（量的是把声音文件下载到手机的速度）…");
-  diagLine("1. 有道发音：" + await timeFetch(youdaoVoiceUrl("courage")));
-  diagLine("2. 百度发音：" + await timeFetch(baiduTtsUrl("courage")));
+  diagLine("自检开始（量的是每个来源把声音载入手机的速度）…");
+  diagLine("1. 有道发音：" + await testLoadUrl(youdaoVoiceUrl("courage"), 4000));
+  diagLine("2. 百度发音：" + await testLoadUrl(baiduTtsUrl("courage"), 4000));
   let dictUrl = "";
   try{
     const r = await fetchT("https://api.dictionaryapi.dev/api/v2/entries/en/courage", 6000);
     if(r.ok){ const j = await r.json(); dictUrl = (((j && j[0]) || {}).phonetics || []).map(p => p.audio).filter(Boolean)[0] || ""; }
   }catch(e){}
-  diagLine("3. 词典录音：" + (dictUrl ? await timeFetch(dictUrl) : "✗ 词典服务器连不上"));
+  diagLine("3. 词典录音：" + (dictUrl ? await testLoadUrl(dictUrl, 4000) : "✗ 词典服务器连不上"));
   const sres = await new Promise(res => {
     if(!("speechSynthesis" in window)) return res("✗ 浏览器不支持");
     let done = false;
