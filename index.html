@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.38 — English Learning</title>
+<title>WordNest V3.6.39 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -56,6 +56,7 @@ nav button.active .ico{background:#111;color:#fff}
 .zh{font-size:17px;font-weight:800;margin:12px 0 4px;line-height:1.7}
 .meaning{line-height:1.75;color:#111;font-size:15px}
 .example{background:#f4f4f4;padding:16px 18px;border-radius:14px;border-left:3px solid #111;margin-top:12px;line-height:1.7;font-size:15px}
+.ctxsense{margin-top:12px;background:#f4f4f4;border-left:3px solid #111;padding:10px 14px;font-size:16px;line-height:1.6}
 .tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .fxcanvas{position:fixed;inset:0;pointer-events:none;z-index:200}
 #doneFx{position:fixed;inset:0;background:rgba(255,255,255,.85);z-index:190;display:flex;align-items:center;justify-content:center}
@@ -341,11 +342,13 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 <div class="card">
 <h2>数据</h2>
 <div class="meaning">词库存在本机浏览器里。</div>
-<div class="actions"><button class="secondary" id="exportBtn">导出词库 JSON</button></div>
+<div class="actions"><button class="secondary" id="exportBtn">导出词库 JSON</button><button class="secondary" id="importBtn">导入词库</button></div>
+<input type="file" id="importFile" accept=".json,application/json" style="display:none">
+<div class="small" style="margin-top:6px">导入之前导出的 JSON：新词直接加入；两边都有的词，保留复习进度更高的那一份。</div>
 </div>
 </section>
 
-<footer>WordNest V3.6.38 · 数据存本机</footer>
+<footer>WordNest V3.6.39 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -582,6 +585,9 @@ function applyGrade(card, grade){
   card.due = r.dueMs; card.intervalDays = r.intervalDays; card.ease = r.ease;
   card.reps = (card.reps||0)+1; card.state = r.state || (grade === "again" ? "learning" : "review");
   card.lastGrade = grade; card.lastReview = Date.now();
+  card.revLog = card.revLog || [];
+  card.revLog.push({t: card.lastReview, g: grade});
+  if(card.revLog.length > 200) card.revLog = card.revLog.slice(-200);
   return r;
 }
 /* ================= SRS CORE END ================= */
@@ -721,7 +727,7 @@ function youdaoVoiceUrl(text){
 /* Playback sources are used through <audio> elements, NOT fetch():
    Youdao and Baidu send no CORS headers, so a browser fetch() from this
    page is refused even when the server is perfectly reachable (his
-   V3.6.38 diagnostic: both "连不上" in ~0.5s while the same endpoints
+   V3.6.39 diagnostic: both "连不上" in ~0.5s while the same endpoints
    play fine as elements). The race is element-based again, with the
    patience his network actually needs: the losing sources in the old
    1.8s race were slow, not dead. The dictionary-recording host is
@@ -1318,6 +1324,58 @@ async function aiLookup(term){
   return d;
 }
 
+async function aiChat(prompt){
+  const s = aiSettings();
+  if(!s.key) return null;
+  const base = (s.base || "https://api.openai.com/v1").replace(/\/+$/,"");
+  const model = s.model || "gpt-4o-mini";
+  let actl = null, atimer = null;
+  try{ actl = new AbortController(); atimer = setTimeout(() => actl.abort(), 20000); }catch(e){}
+  try{
+    const r = await fetch(base + "/chat/completions", {
+      method: "POST",
+      headers: {"Content-Type":"application/json", "Authorization":"Bearer " + s.key},
+      body: JSON.stringify({model: model, messages:[{role:"user", content: prompt}], temperature: 0.3}),
+      signal: actl ? actl.signal : undefined
+    });
+    if(!r.ok) return null;
+    const j = await r.json();
+    const txt = j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content || "";
+    const m = txt.match(/\{[\s\S]*\}/);
+    return m ? JSON.parse(m[0]) : null;
+  }catch(e){ return null; }
+  finally{ if(atimer) clearTimeout(atimer); }
+}
+/* In-context sense: the dictionary's first sense is often not what the
+   word means in the sentence the user actually met it in. When an AI key
+   is configured, ask the AI for the meaning IN that sentence and store
+   it as detail.ctxZh (the sentence it was derived from rides along in
+   ctxFor, so a stale sense is never shown against a different sentence). */
+async function enrichCtxSense(term){
+  try{
+    if(/\s/.test(term)) return;
+    const s = aiSettings();
+    if(!s.key || s.auto === false) return;
+    const lib = loadLib(); const card = lib[term];
+    if(!card || !card.detail) return;
+    const d = card.detail;
+    const sent = d.ctxSentence || d.example || d.contextSentence || "";
+    if(!sent || sent === term) return;
+    if(d.ctxZh && d.ctxFor === sent) return;
+    const out = await aiChat("You are an English vocabulary teacher for a Chinese learner. In the sentence below, what does the word \"" + term + "\" mean IN THIS SENTENCE? Reply with ONLY a JSON object: {\"zh\":\"its Chinese meaning in this sentence, concise, at most 20 characters\",\"note\":\"one short Chinese usage note (tone, collocation, or a common confusion); empty string if none\"}. Sentence: \"" + sent + "\"");
+    if(!out || !out.zh) return;
+    const lib2 = loadLib(); const card2 = lib2[term];
+    if(!card2 || !card2.detail) return;
+    card2.detail.ctxZh = String(out.zh).slice(0, 60);
+    card2.detail.ctxNote = String(out.note || "").slice(0, 80);
+    card2.detail.ctxFor = sent;
+    saveLib(lib2);
+    const el = document.getElementById("result");
+    if(el && el.dataset.term === term) el.innerHTML = detailHtml(term, card2.detail, "graphMain");
+    if(session && session.current === term && session.showing) renderCardBack();
+  }catch(e){}
+}
+
 /* ================= Search & result ================= */
 const SPEAK_SVG = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" stroke="none"/><path d="M16.5 8.5a5 5 0 010 7"/></svg>';
 function speakBtn(text, audio){
@@ -1358,6 +1416,11 @@ function sensesHtml(d){
     (s.pos ? '<span class="spos">' + escapeHtml(s.pos) + '</span>' : '') +
     glossWordSpans(s.def) + '</span></div>').join("") + '</div>';
 }
+function ctxHtml(d){
+  if(!d || !d.ctxZh) return "";
+  return '<div class="ctxsense"><b>本句义：</b>' + escapeHtml(stripTags(d.ctxZh)) +
+    (d.ctxNote ? '<div class="small" style="margin-top:2px">' + escapeHtml(d.ctxNote) + '</div>' : "") + "</div>";
+}
 function detailHtml(term, d, gid){
   const gloss = d.familyGloss || {};
   const famWords = glossedFamily(d, term);
@@ -1379,6 +1442,7 @@ function detailHtml(term, d, gid){
     (d.phonetic ? '<span class="phonetic">' + escapeHtml(sanitizePhonetic(d.phonetic)) + '</span>' : '') + speakBtn(term, d.audio) + '</div>' +
     (d.pos ? '<div class="pos" style="margin-top:10px">' + escapeHtml(d.pos) + '</div>' : '') +
     (d.zh ? '<div class="zh">' + escapeHtml(stripTags(d.zh)) + '</div>' : '') +
+    ctxHtml(d) +
     sensesHtml(d) +
     ((d.contextWords && d.contextWords.length) ? '<div class="example">同批选词：' +
       d.contextWords.map(w => '<span class="tag" data-action="lookup-term" data-term="' + escapeHtml(w) + '">' + escapeHtml(w) + '</span>').join(' ') +
@@ -1541,6 +1605,7 @@ async function search(termArg){
     }
     card2.detail = online; card2.unknown = false; saveLib(lib2);
     renderResult(term, online);
+    enrichCtxSense(term);
   }else if(card.detail && (card.detail.meaning || card.detail.zh)){
     saveLib(lib2); renderResult(term, card.detail);
   }else if(!/\s/.test(term) && findEcdict(term)){
@@ -1789,6 +1854,7 @@ function renderCardBack(){
     (d.phonetic ? '<span class="phonetic">' + escapeHtml(sanitizePhonetic(d.phonetic)) + '</span>' : '') + '</div>' +
     (d.pos ? '<div class="pos">' + escapeHtml(d.pos) + '</div>' : '') +
     (d.zh ? '<div class="zh">' + escapeHtml(stripTags(d.zh)) + '</div>' : '') +
+    ctxHtml(d) +
     sensesHtml(d) +
     (d.example ? '<div class="example">' + glossWordSpans(d.example) +
       ' <button class="speakbtn" data-action="speak" data-text="' + escapeHtml(d.example) + '" aria-label="朗读例句">' + SPEAK_SVG + '</button>' +
@@ -2775,6 +2841,7 @@ document.addEventListener("click", e => {
         if(capZh && !c.detail.zh) c.detail.zh = capZh;
         c.detail.contextWords = terms.slice();
         c.detail.contextSentence = "";
+        if(g.sentence && g.sentence !== g.text) c.detail.ctxSentence = g.sentence;
         c.detail.source = src;
         c.batch = batchId;
       });
@@ -2792,6 +2859,7 @@ document.addEventListener("click", e => {
             const lib2 = loadLib(); const card = ensureCard(lib2, term);
             const cw = (card.detail && card.detail.contextWords) || null;
             const srcv = (card.detail && card.detail.source) || "";
+            const csv = (card.detail && card.detail.ctxSentence) || "";
             let d = findLocal(term) || card.detail;
             if(!findLocal(term) && (!d || !d.meaning || (d.v || 0) < 2)){
               const on = await fetchOnline(term);
@@ -2804,9 +2872,11 @@ document.addEventListener("click", e => {
               }
               d = Object.assign({}, d);
               if(cw) d.contextWords = cw;
+              if(csv) d.ctxSentence = csv;
               d.contextSentence = "";
               d.source = srcv;
               card.detail = d; card.unknown = false; saveLib(lib2);
+              enrichCtxSense(term);
             }
           }catch(e){}
           done++;
@@ -3042,6 +3112,56 @@ document.getElementById("wNext").addEventListener("click", ()=>{
 document.getElementById("wPrev").addEventListener("click", ()=> wShow(wStep - 1));
 document.getElementById("welcomeSkip").addEventListener("click", hideWelcome);
 document.getElementById("aboutBtn").addEventListener("click", showWelcome);
+function importLibraryData(obj){
+  if(!obj || typeof obj !== "object" || Array.isArray(obj)) return null;
+  const lib = loadLib(); let added = 0, updated = 0, total = 0;
+  Object.keys(obj).forEach(k => {
+    const inc = obj[k];
+    if(!inc || typeof inc !== "object") return;
+    total++;
+    const cur = lib[k];
+    if(!cur){ lib[k] = inc; added++; return; }
+    const ir = inc.reps || 0, cr = cur.reps || 0;
+    if(ir > cr || (ir === cr && (inc.lastReview || 0) > (cur.lastReview || 0))){ lib[k] = inc; updated++; }
+  });
+  saveLib(lib);
+  return {added: added, updated: updated, total: total};
+}
+function handleImportText(text){
+  let obj = null;
+  try{ obj = JSON.parse(text); }catch(e){}
+  const probe = importLibraryDataDry(obj);
+  if(!probe){ toast("这个文件不是 WordNest 词库"); return; }
+  if(!window.confirm("将导入 " + probe.total + " 个词：新增 " + probe.added + " 个，覆盖更新 " + probe.updated + " 个（两边都有的保留复习进度更高的一份）。确定导入？")) return;
+  const r = importLibraryData(obj);
+  refreshAll(); renderLibrary();
+  toast("导入完成：新增 " + r.added + " · 更新 " + r.updated);
+}
+function importLibraryDataDry(obj){
+  if(!obj || typeof obj !== "object" || Array.isArray(obj)) return null;
+  const lib = loadLib(); let added = 0, updated = 0, total = 0;
+  Object.keys(obj).forEach(k => {
+    const inc = obj[k];
+    if(!inc || typeof inc !== "object") return;
+    total++;
+    const cur = lib[k];
+    if(!cur){ added++; return; }
+    const ir = inc.reps || 0, cr = cur.reps || 0;
+    if(ir > cr || (ir === cr && (inc.lastReview || 0) > (cur.lastReview || 0))) updated++;
+  });
+  return total ? {added: added, updated: updated, total: total} : null;
+}
+document.getElementById("importBtn").addEventListener("click", ()=>{
+  document.getElementById("importFile").click();
+});
+document.getElementById("importFile").addEventListener("change", (ev)=>{
+  const f = ev.target.files && ev.target.files[0];
+  if(!f) return;
+  const rd = new FileReader();
+  rd.onload = () => { handleImportText(String(rd.result || "")); ev.target.value = ""; };
+  rd.onerror = () => { toast("文件读取失败"); ev.target.value = ""; };
+  rd.readAsText(f);
+});
 document.getElementById("exportBtn").addEventListener("click", ()=>{
   const blob = new Blob([JSON.stringify(loadLib(), null, 1)], {type:"application/json"});
   const a = document.createElement("a");
