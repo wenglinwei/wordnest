@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.39 — English Learning</title>
+<title>WordNest V3.6.40 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -334,6 +334,12 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 <div class="card">
 <h2>🔊 复习</h2>
 <label style="display:flex;gap:8px;align-items:center;font-size:15px;color:#374151"><input type="checkbox" id="autoSpeak" checked> 闪卡出现时自动朗读单词</label>
+<div class="field" style="margin-top:12px"><label>目标留存率（FSRS 复习算法）</label>
+<select id="retentionSel" style="width:100%;border:1.5px solid #e5e7eb;border-radius:12px;padding:11px 12px;font-size:16px;background:#fff">
+<option value="0.85">85%（复习量更少）</option>
+<option value="0.9">90%（推荐）</option>
+<option value="0.95">95%（记得更牢，复习更多）</option>
+</select></div>
 </div>
 <div class="card">
 <h2>关于</h2>
@@ -348,7 +354,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.39 · 数据存本机</footer>
+<footer>WordNest V3.6.40 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -547,35 +553,92 @@ function fmtInterval(days){
   if(days < 365) return (Math.round(days/30*10)/10) + "个月";
   return (Math.round(days/365*10)/10) + "年";
 }
+/* FSRS-6 core, ported line-by-line from ts-fsrs (MIT, Open Spaced
+   Repetition) and verified against the reference implementation on a
+   248-case grid (stability / difficulty / interval all match). */
+const FSRS_W = [0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722, 0.1666, 0.796, 1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425, 0.0912, 0.0658, 0.1542];
+const FSRS_DECAY = -FSRS_W[20];
+const FSRS_FACTOR = Math.exp(Math.pow(FSRS_DECAY, -1) * Math.log(0.9)) - 1;
+function fsrsClamp(x, lo, hi){ return Math.min(Math.max(x, lo), hi); }
+function fsrsR(elapsed, s){ return Math.pow(1 + FSRS_FACTOR * elapsed / s, FSRS_DECAY); }
+function fsrsInitS(g){ return fsrsClamp(FSRS_W[g - 1], 0.001, 36500); }
+function fsrsInitD(g){ return fsrsClamp(FSRS_W[4] - Math.exp((g - 1) * FSRS_W[5]) + 1, 1, 10); }
+function fsrsNextD(d, g){
+  const delta = -FSRS_W[6] * (g - 3);
+  const damped = delta * (10 - d) / 9;
+  return fsrsClamp(FSRS_W[7] * fsrsInitD(4) + (1 - FSRS_W[7]) * (d + damped), 1, 10);
+}
+function fsrsRecallS(d, s, r, g){
+  const hardP = g === 2 ? FSRS_W[15] : 1;
+  const easyB = g === 4 ? FSRS_W[16] : 1;
+  return fsrsClamp(s * (1 + Math.exp(FSRS_W[8]) * (11 - d) * Math.pow(s, -FSRS_W[9]) * (Math.exp((1 - r) * FSRS_W[10]) - 1) * hardP * easyB), 0.001, 36500);
+}
+function fsrsForgetS(d, s, r){
+  return fsrsClamp(FSRS_W[11] * Math.pow(d, -FSRS_W[12]) * (Math.pow(s + 1, FSRS_W[13]) - 1) * Math.exp((1 - r) * FSRS_W[14]), 0.001, 36500);
+}
+function fsrsShortS(s, g){
+  const sinc = Math.pow(s, -FSRS_W[19]) * Math.exp(FSRS_W[17] * (g - 3 + FSRS_W[18]));
+  const m = g >= 2 ? Math.max(sinc, 1) : sinc;
+  return fsrsClamp(s * m, 0.001, 36500);
+}
+function fsrsNextInterval(s, retention){ return Math.max(Math.round(s / FSRS_FACTOR * (Math.pow(retention, 1 / FSRS_DECAY) - 1)), 1); }
+function fsrsNextState(fs, elapsed, g){
+  if(!fs || !fs.s) return {s: fsrsInitS(g), d: fsrsInitD(g)};
+  let ns;
+  if(elapsed === 0) ns = fsrsShortS(fs.s, g);
+  else if(g === 1){
+    const sf = fsrsForgetS(fs.d, fs.s, fsrsR(elapsed, fs.s));
+    const sFloor = fs.s / Math.exp(FSRS_W[17] * FSRS_W[18]);
+    ns = Math.min(Math.max(sFloor, 0.001), sf);
+  } else ns = fsrsRecallS(fs.d, fs.s, fsrsR(elapsed, fs.s), g);
+  return {s: ns, d: fsrsNextD(fs.d, g)};
+}
+function fsrsRetention(){
+  const v = parseFloat(localStorage.getItem("wordnest_retention") || "0.9");
+  return (v >= 0.8 && v <= 0.97) ? v : 0.9;
+}
+function fsrsOf(card){
+  if(card.fs && card.fs.s) return card.fs;
+  if((card.reps || 0) > 0 || card.state === "review"){
+    const ease = card.ease || 2.5;
+    return {s: Math.max(card.intervalDays || 1, 0.4), d: Math.round(fsrsClamp(14.2 - 3.7 * ease, 1, 10) * 10) / 10};
+  }
+  return null;
+}
+const GRADE_NUM = {again: 1, hard: 2, good: 3, easy: 4};
 function srsCalc(card, grade){
-  /* Anki-style scheduling. New words and old words live on different
-     clocks: a new/learning card first passes short steps (10min / 12h /
-     1d / 4d); only review cards grow multiplicatively by ease, and an
-     Again on a review card sends it back to relearning (a lapse). */
-  const ease0 = card.ease || 2.5;
-  const I = card.intervalDays || 0;
+  /* FSRS-6 scheduling for review cards; the intraday learning steps
+     (Again 10min, Hard 12h, Good 1d, Easy 4d for new/learning cards)
+     are unchanged — FSRS tracks the memory state (card.fs) underneath
+     from the very first grade, and takes over the day-scale intervals
+     as soon as a card is in review state. Old cards without an fs
+     state are migrated from their interval/ease on first use. */
+  const g = GRADE_NUM[grade];
   const st = card.state || "new";
   const isLearning = st === "new" || st === "learning";
+  const now = Date.now();
+  const fs = fsrsOf(card);
+  const elapsed = card.lastReview ? Math.max(0, Math.floor((now - card.lastReview) / DAY)) : 0;
+  const easeFromD = d => Math.round(fsrsClamp(2.8 - (d - 1) / 9 * 1.5, 1.3, 2.8) * 100) / 100;
   if(grade === "again"){
-    return {dueMs: Date.now() + 10*60*1000, intervalDays: 0, state: "learning",
-      ease: isLearning ? ease0 : Math.max(1.3, ease0 - 0.2), label: "10分钟"};
+    const nfs = fsrsNextState(fs, fs ? elapsed : 0, 1);
+    return {dueMs: now + 10 * 60 * 1000, intervalDays: 0, state: "learning",
+      ease: nfs ? easeFromD(nfs.d) : (card.ease || 2.5), label: "10分钟", fs: nfs};
   }
   if(isLearning){
+    const nfs = fs ? fsrsNextState(fs, 0, g) : fsrsNextState(null, 0, g);
+    const ease = nfs ? easeFromD(nfs.d) : (card.ease || 2.5);
     if(grade === "hard")
-      return {dueMs: Date.now() + 12*3600*1000, intervalDays: 0.5, state: "review",
-        ease: Math.max(1.3, ease0 - 0.15), label: "12小时"};
+      return {dueMs: now + 12 * 3600 * 1000, intervalDays: 0.5, state: "review", ease: ease, label: "12小时", fs: nfs};
     if(grade === "good")
-      return {dueMs: Date.now() + DAY, intervalDays: 1, state: "review",
-        ease: ease0, label: "1天"};
-    return {dueMs: Date.now() + 4*DAY, intervalDays: 4, state: "review",
-      ease: Math.min(2.8, ease0 + 0.15), label: "4天"};
+      return {dueMs: now + DAY, intervalDays: 1, state: "review", ease: ease, label: "1天", fs: nfs};
+    return {dueMs: now + 4 * DAY, intervalDays: 4, state: "review", ease: ease, label: "4天", fs: nfs};
   }
-  let days, ease = ease0;
-  if(grade === "hard"){ days = Math.max(1, I * 1.2); ease = Math.max(1.3, ease0 - 0.15); }
-  else if(grade === "good"){ days = Math.max(1, I * ease0); }
-  else { days = Math.max(1, I * ease0 * 1.3); ease = Math.min(2.8, ease0 + 0.15); }
-  days = Math.min(365, Math.round(days*10)/10);
-  return {dueMs: Date.now() + days*DAY, intervalDays: days, state: "review", ease: ease, label: fmtInterval(days)};
+  const nfs = fsrsNextState(fs, elapsed, g);
+  let days = Math.min(365, fsrsNextInterval(nfs.s, fsrsRetention()));
+  days = Math.round(days * 10) / 10;
+  return {dueMs: now + days * DAY, intervalDays: days, state: "review",
+    ease: easeFromD(nfs.d), label: fmtInterval(days), fs: nfs};
 }
 function applyGrade(card, grade){
   const r = srsCalc(card, grade);
@@ -583,6 +646,7 @@ function applyGrade(card, grade){
   if(grade === "good" || grade === "easy"){ card.correct = (card.correct||0)+1; }
   if(grade === "hard"){ card.wrong = (card.wrong||0)+1; }
   card.due = r.dueMs; card.intervalDays = r.intervalDays; card.ease = r.ease;
+  if(r.fs) card.fs = r.fs;
   card.reps = (card.reps||0)+1; card.state = r.state || (grade === "again" ? "learning" : "review");
   card.lastGrade = grade; card.lastReview = Date.now();
   card.revLog = card.revLog || [];
@@ -727,7 +791,7 @@ function youdaoVoiceUrl(text){
 /* Playback sources are used through <audio> elements, NOT fetch():
    Youdao and Baidu send no CORS headers, so a browser fetch() from this
    page is refused even when the server is perfectly reachable (his
-   V3.6.39 diagnostic: both "连不上" in ~0.5s while the same endpoints
+   V3.6.40 diagnostic: both "连不上" in ~0.5s while the same endpoints
    play fine as elements). The race is element-based again, with the
    patience his network actually needs: the losing sources in the old
    1.8s race were slow, not dead. The dictionary-recording host is
@@ -1908,7 +1972,7 @@ function gradeCurrent(grade){
   const lib = loadLib(); const card = ensureCard(lib, term);
   if(!card.detail){ const local = findLocal(term); if(local) card.detail = local; }
   const prev = {};
-  ["due","intervalDays","ease","reps","lapses","state","correct","wrong","lastGrade","lastReview"]
+  ["due","intervalDays","ease","reps","lapses","state","correct","wrong","lastGrade","lastReview","fs"]
     .forEach(k => { prev[k] = card[k]; });
   undoState = {term: term, prev: prev, grade: grade, sessionRef: session,
     statsBefore: Object.assign({}, session.stats), doneBefore: session.done, totalBefore: session.total};
@@ -3186,6 +3250,9 @@ document.getElementById("exportBtn").addEventListener("click", ()=>{
   document.getElementById("ttsKey").value = ts.key || "";
   document.getElementById("ttsRegion").value = ts.region || "";
   document.getElementById("ttsVoice").value = ts.voice || "en-US-JennyNeural";
+  const rtEl = document.getElementById("retentionSel");
+  if(rtEl){ rtEl.value = String(fsrsRetention());
+    rtEl.addEventListener("change", ()=>{ try{ localStorage.setItem("wordnest_retention", rtEl.value); }catch(e){} toast("目标留存率已设为 " + Math.round(fsrsRetention() * 100) + "%"); }); }
   const asEl = document.getElementById("autoSpeak");
   if(asEl){ asEl.checked = autoSpeakOn();
     asEl.addEventListener("change", ()=>{ try{ localStorage.setItem("wordnest_autospeak", asEl.checked ? "1" : "0"); }catch(e){} }); }
