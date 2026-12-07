@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.42 — English Learning</title>
+<title>WordNest V3.6.43 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -215,6 +215,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 <nav>
 <button class="active" data-tab="search" title="搜索" aria-label="搜索"><span class="ico"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20.5 20.5L16.7 16.7"/></svg></span></button>
 <button id="photoBtn" type="button" data-tab="capture" title="拍照收词" aria-label="拍照收词"><span class="ico"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><path d="M4 8h3l2-2.5h6L17 8h3a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13.5" r="3.6"/></svg></span></button>
+<button data-tab="book" title="雅思词书" aria-label="雅思词书"><span class="ico"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.2C10.2 4.7 8 4.2 4.5 4.2v13c3.5 0 5.7.5 7.5 2 1.8-1.5 4-2 7.5-2v-13c-3.5 0-5.7.5-7.5 2z"/><path d="M12 6.2v13"/></svg></span></button>
 <button data-tab="review" title="闪卡复习" aria-label="闪卡复习"><span class="ico"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M10.8 5h6.7a2 2 0 0 1 2 2v6.5a2 2 0 0 1 -2 2h-2"/><rect x="4.5" y="8.5" width="11" height="12" rx="2"/><path d="M6.8 3.6L5.9 2M12 3.2V1.4M17.2 3.6l.9-1.6"/></svg><span class="badge hidden" id="dueBadge">0</span></span></button>
 </nav>
 
@@ -367,7 +368,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.42 · 数据存本机</footer>
+<footer>WordNest V3.6.43 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -3001,7 +3002,7 @@ function initPad(){
 function switchTab(name){
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x.dataset.tab === name));
   const nm = document.getElementById("navMore");
-  if(nm) nm.classList.toggle("active", name === "library" || name === "settings" || name === "stats" || name === "book");
+  if(nm) nm.classList.toggle("active", name === "library" || name === "settings" || name === "stats");
   ["search","capture","review","library","settings","stats","book"].forEach(id =>
     document.getElementById(id + "Tab").classList.toggle("hidden", id !== name));
   if(name === "library") renderLibrary();
