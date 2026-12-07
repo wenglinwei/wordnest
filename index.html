@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.34 — English Learning</title>
+<title>WordNest V3.6.35 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -339,7 +339,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.34 · 数据存本机</footer>
+<footer>WordNest V3.6.35 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -657,7 +657,7 @@ function youdaoVoiceUrl(text){
 /* Playback sources are used through <audio> elements, NOT fetch():
    Youdao and Baidu send no CORS headers, so a browser fetch() from this
    page is refused even when the server is perfectly reachable (his
-   V3.6.34 diagnostic: both "连不上" in ~0.5s while the same endpoints
+   V3.6.35 diagnostic: both "连不上" in ~0.5s while the same endpoints
    play fine as elements). The race is element-based again, with the
    patience his network actually needs: the losing sources in the old
    1.8s race were slow, not dead. The dictionary-recording host is
@@ -679,7 +679,12 @@ function playRace(urls, onFail, gen){
       au.onended = () => markEnded(gen);
     };
     au.onerror = failOne;
-    try{ const p = au.play(); if(p && p.catch) p.catch(failOne); }catch(e){ failOne(); }
+    /* Staggered starts: source 1 goes at once; the others join only if
+       it stalls (500ms apart). Starting all three at the same instant
+       made two of them audible for a beat — the word "played twice". */
+    const start = () => { if(settled || gen !== playGen) return;
+      try{ const p = au.play(); if(p && p.catch) p.catch(failOne); }catch(e){ failOne(); } };
+    if(i === 0) start(); else setTimeout(start, i * 500);
     return au;
   });
   currentAudio = players[0];
@@ -1629,7 +1634,7 @@ function tappableSentHtml(sent, term){
 let glossPopFor = "";
 function hideGloss(){ const p = document.getElementById("glossPop"); if(p) p.classList.add("hidden"); glossPopFor = ""; }
 function glossHtml(word, zhHtml){
-  return '<b>' + escapeHtml(word) + '</b> · ' + zhHtml +
+  return '<span data-action="gloss-open" data-word="' + escapeHtml(word) + '" style="cursor:pointer"><b>' + escapeHtml(word) + '</b> · ' + zhHtml + '</span>' +
     ' <button class="glossspeak" data-action="gloss-speak" data-word="' + escapeHtml(word) + '" aria-label="朗读这个词">' + SPEAK_SVG + '</button>';
 }
 async function showGloss(word, el){
@@ -1696,7 +1701,15 @@ function renderCardFront(){
     '';
   renderGradeBar();
   try{ prefetchAudio(term, d.audio); }catch(e){}
-  if(autoSpeakOn()){ try{ speak(term, d.audio); }catch(e){} }
+  try{ const nx = session.queue && session.queue[0];
+    if(nx && lib[nx]) prefetchAudio(nx, (lib[nx].detail || {}).audio); }catch(e){}
+  if(autoSpeakOn()){
+    const now = Date.now();
+    if(!(window.__wnAutoSpoke && window.__wnAutoSpoke.term === term && now - window.__wnAutoSpoke.at < 2000)){
+      window.__wnAutoSpoke = {term: term, at: now};
+      try{ speak(term, d.audio); }catch(e){}
+    }
+  }
 }
 function renderCardBack(){
   hideGloss();
@@ -2405,6 +2418,7 @@ function checkClozeType(){
   const bl = document.querySelector("#modePanel .blank");
   if(target && typed === target){
     if(msg) msg.textContent = modeState.clozeRevealed ? "✓ 这次对了" : "✓ 拼对了";
+    if(!modeState.clozeRevealed){ try{ celebrate(); }catch(e){} }
     if(bl){ bl.textContent = modeState.target; bl.style.borderBottom = "none"; bl.style.fontWeight = "800"; }
   }else{
     /* One wrong try is enough: show the right spelling right away instead
@@ -2415,7 +2429,7 @@ function checkClozeType(){
     if(bl){ bl.textContent = modeState.target; bl.style.fontWeight = "800"; }
   }
 }
-function blankHtml(n){ return '<span class="blank" style="min-width:' + Math.max(4, n || 8) + 'ch">&nbsp;</span>'; }
+function blankHtml(n){ return '<span class="blank" data-action="cloze-focus" style="min-width:' + Math.max(4, n || 8) + 'ch">&nbsp;</span>'; }
 function clozeOf(sent, term){
   const low = sent.toLowerCase(), t = String(term).toLowerCase();
   let idx = low.indexOf(t), len = String(term).length;
@@ -2475,9 +2489,13 @@ function openMode(kind){
              target: term };
     }else cz = clozeOf(sent, term);
     if(cz) modeState.target = cz.target;
+    let sentZh = "";
+    if(sent === term) sentZh = stripTags(d.zh || "");
+    else if(d.exampleZh && sent === d.example) sentZh = d.exampleZh;
+    else if(d.contextZh && sent === d.contextSentence) sentZh = d.contextZh;
     panel.innerHTML = '<div class="panel">' +
       (cz ? '<div style="font-size:16.5px;line-height:1.8">' + cz.html + '</div>' +
-        '<div class="small" style="margin-top:10px">打字拼出缺的词</div>' +
+        '<div class="small" id="clozeZh" style="margin-top:10px">' + escapeHtml(sentZh) + '</div>' +
         '<div style="display:flex;gap:8px;margin-top:12px;align-items:center">' +
         '<input id="clozeType" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="打字拼这个词" style="flex:1;min-width:0;border:1.5px solid #111;border-radius:999px;padding:10px 16px;font:inherit;font-size:16px;background:#fff;color:#111">' +
         '<button class="pillbtn" data-action="cloze-type-check">核对</button></div>' +
@@ -2487,6 +2505,19 @@ function openMode(kind){
     if(cz){
       const ct = document.getElementById("clozeType");
       if(ct) ct.addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); checkClozeType(); } });
+      if(!sentZh && sent !== term){
+        /* no stored translation for this sentence yet: fetch it, show it,
+           and keep it on the card for next time */
+        translateText(sent, "en", "zh-CN").then(z => {
+          if(!z || !hasCJK(z)) return;
+          if(modeState && modeState.term === term){ const zel = document.getElementById("clozeZh"); if(zel) zel.textContent = z; }
+          const lib3 = loadLib(); const c3 = lib3[term];
+          if(c3 && c3.detail){
+            if(sent === c3.detail.contextSentence && !c3.detail.contextZh){ c3.detail.contextZh = z; saveLib(lib3); }
+            if(sent === c3.detail.example && !c3.detail.exampleZh){ c3.detail.exampleZh = z; saveLib(lib3); }
+          }
+        }).catch(() => {});
+      }
     }
   }
   scrollToEl(panel);
@@ -2628,6 +2659,8 @@ document.addEventListener("click", e => {
   else if(a === "retry-search"){ const t = el.dataset.term; if(t) search(t); }
   else if(a === "gloss-word"){ showGloss(el.dataset.word, el); }
   else if(a === "gloss-speak"){ speak(el.dataset.word); }
+  else if(a === "gloss-open"){ const w2 = el.dataset.word; hideGloss(); search(w2); }
+  else if(a === "cloze-focus"){ const ct = document.getElementById("clozeType"); if(ct){ try{ ct.focus(); ct.scrollIntoView({block: "center", behavior: "smooth"}); }catch(e){} } }
   else if(a === "cloze-type-check"){ checkClozeType(); }
   else if(a === "lookup-term"){
     const t = el.dataset.term;
