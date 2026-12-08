@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.57 — English Learning</title>
+<title>WordNest V3.6.58 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -63,6 +63,13 @@ nav button.active .ico{background:#111;color:#fff}
 .storytext [data-occ].sel{background:#111;color:#fff;border-radius:4px;padding:0 3px}
 .bkzh{display:block;font-size:15px;line-height:1.55;color:#555;margin:2px 0 10px}
 .storytext [data-occ].made{color:#a6a6ad}
+.storytext [data-occ].rdn{color:#a6a6ad}
+.storytext [data-occ].rnow{text-decoration:underline;text-decoration-thickness:2.5px;text-underline-offset:5px;font-weight:700}
+.storytools{display:flex;align-items:center;gap:10px;margin-top:12px;flex-wrap:wrap}
+.readbtn{background:#111;color:#fff;border:none;border-radius:999px;padding:8px 18px;font-size:14.5px;cursor:pointer}
+.ratechips{display:inline-flex;gap:5px;vertical-align:middle}
+.ratechip{border:1.5px solid #dcdce1;background:#fff;color:#555;border-radius:999px;font-size:12.5px;padding:3px 10px;cursor:pointer}
+.ratechip.on{background:#111;color:#fff;border-color:#111}
 .storytext .bkw.made{color:#a6a6ad;text-decoration-color:#c9c9d1}
 .storytext .gw{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-y}
 .storytext{font-size:17px;line-height:1.85;margin-top:10px}
@@ -376,7 +383,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.57 · 数据存本机</footer>
+<footer>WordNest V3.6.58 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -753,11 +760,12 @@ function stopSpeak(){
   if("speechSynthesis" in window){ try{ speechSynthesis.cancel(); }catch(e){} }
 }
 function setPlaybackSession(){ try{ if(navigator.audioSession) navigator.audioSession.type = "playback"; }catch(e){} }
-function playAudioUrl(url, onFail, gen){
+function playAudioUrl(url, onFail, gen, rate){
   setPlaybackSession();
   try{
     if(currentAudio){ currentAudio.pause(); }
     const au = new Audio(url); currentAudio = au; liveAudios.add(au);
+    if(rate && rate !== 1){ try{ au.playbackRate = rate; }catch(e){} }
     let done = false;
     const fail = () => { if(done || gen !== playGen) return; done = true; try{ au.pause(); }catch(e){} onFail(); };
     au.onerror = () => { if(gen === playGen) fail(); };
@@ -775,11 +783,12 @@ function escXml(s){ return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;"
 async function fetchCloudTTS(text){
   const s = ttsSettings(); if(!s.key) return null;
   const voice = s.voice || "en-US-JennyNeural";
-  const ck = voice + "|" + text;
+  const ck = voice + "|" + rateMul() + "|" + text;
   if(ttsCache.has(ck)) return ttsCache.get(ck);
   const region = (s.region || "eastasia").trim() || "eastasia";
   const words = String(text).trim().split(/\s+/).length;
-  const inner = words > 6 ? '<prosody rate="-8%">' + escXml(text) + "</prosody>" : escXml(text);
+  const pct = Math.round(((words > 6 ? 0.92 : 1) * (words > 1 ? rateMul() : 1) - 1) * 100);
+  const inner = pct !== 0 ? '<prosody rate="' + (pct > 0 ? "+" : "") + pct + '%">' + escXml(text) + "</prosody>" : escXml(text);
   const ssml = "<speak version='1.0' xml:lang='en-US'><voice name='" + voice + "'>" + inner + "</voice></speak>";
   const ctrl = new AbortController(); const to = setTimeout(() => ctrl.abort(), 6000);
   try{
@@ -802,7 +811,7 @@ function baiduOrSynth(text, gen){
      after one hang, go straight to the synth for 3 minutes instead of
      charging every sentence the same 2-second silence first. */
   if(baiduDownAt && Date.now() - baiduDownAt < 180000){ speakTTS(text, gen); return; }
-  playAudioUrl(baiduTtsUrl(text), () => { baiduDownAt = Date.now(); speakTTS(text, gen); }, gen);
+  playAudioUrl(baiduTtsUrl(text), () => { baiduDownAt = Date.now(); speakTTS(text, gen); }, gen, rateMul());
 }
 function baiduTtsUrl(text){
   return "https://fanyi.baidu.com/gettts?lan=en&spd=3&source=web&text=" + encodeURIComponent(text);
@@ -896,6 +905,93 @@ function speak(text, audioUrl){
   speakAuto(text, gen);
 }
 function autoSpeakOn(){ try{ return localStorage.getItem("wordnest_autospeak") !== "0"; }catch(e){ return true; } }
+/* Sentence playback speed (his 2026-12-08 ask): one shared multiplier for
+   sentences everywhere — lookup examples, flashcards, the book story.
+   Single words always stay at natural speed. */
+function rateMul(){ try{ const v = parseFloat(localStorage.getItem("wordnest_rate") || "1"); return (v === 1.5 || v === 2) ? v : 1; }catch(e){ return 1; } }
+function rateChipsHtml(){
+  return '<span class="ratechips">' + [1, 1.5, 2].map(r =>
+    '<button class="ratechip' + (rateMul() === r ? " on" : "") + '" data-action="rate-set" data-rate="' + r + '">' + r + 'x</button>').join("") + "</span>";
+}
+function syncRateChips(){
+  document.querySelectorAll('[data-action="rate-set"]').forEach(b =>
+    b.classList.toggle("on", parseFloat(b.dataset.rate) === rateMul()));
+}
+/* Book story read-aloud with a follow-along trail: read words grey out,
+   the word being read is underlined and bold. True word timings are not
+   available from any of his speech paths, so per-word ticks are estimated
+   by character share BETWEEN two real anchors: playback actually starting
+   (playActive) and actually ending (playState cleared). Drift can never
+   outlive one sentence. */
+let storyRead = null;
+function storyOccsOf(sentIdx){ const out = []; bookOcc.forEach((o, i) => { if(o.sent === sentIdx) out.push(i); }); return out; }
+function storySetCurrent(oi){
+  document.querySelectorAll(".storytext [data-occ]").forEach(sp => {
+    const i = +sp.dataset.occ;
+    sp.classList.toggle("rdn", i < oi);
+    sp.classList.toggle("rnow", i === oi);
+  });
+}
+function storyClearMarks(){ document.querySelectorAll(".storytext [data-occ]").forEach(sp => sp.classList.remove("rdn", "rnow")); }
+function storyStop(silent){
+  if(storyRead){ storyRead.timers.forEach(clearTimeout); if(storyRead.poll) clearInterval(storyRead.poll); storyRead = null; }
+  const b = document.getElementById("storyReadBtn"); if(b) b.textContent = "▶ 朗读全文";
+  if(!silent) stopSpeak();
+  storyClearMarks();
+}
+function storyReadStart(){
+  const st = bookState(); if(!st.group || !st.group.story) return;
+  stopSpeak();
+  storyRead = { idx: 0, timers: [], poll: null, at0: 0 };
+  const b = document.getElementById("storyReadBtn"); if(b) b.textContent = "■ 停止朗读";
+  storyStep();
+}
+function storyStep(){
+  const sr = storyRead; if(!sr) return;
+  sr.timers.forEach(clearTimeout); sr.timers = [];
+  if(sr.idx >= bookSents.length){ storyStop(true); return; }
+  const sent = bookSents[sr.idx];
+  const occs = storyOccsOf(sr.idx);
+  if(!occs.length){ sr.idx++; storyStep(); return; }
+  storySetCurrent(occs[0]);
+  sr.at0 = Date.now();
+  speak(sent);
+  const m = rateMul();
+  const estMs = Math.max(700, sent.length / (13 * m) * 1000);
+  let started = false, done = false;
+  const finish = () => {
+    if(done) return; done = true;
+    if(sr.poll) clearInterval(sr.poll);
+    sr.timers.forEach(clearTimeout); sr.timers = [];
+    if(!storyRead) return;
+    storySetCurrent(occs[occs.length - 1] + 1);
+    sr.idx++;
+    setTimeout(() => storyStep(), 150);
+  };
+  sr.poll = setInterval(() => {
+    if(!storyRead){ clearInterval(sr.poll); return; }
+    if(playState && playState.text !== sent){ storyStop(false); return; } /* he tapped something else */
+    if(!started){
+      if(playActive()){
+        started = true;
+        let total = 0;
+        const lens = occs.map(oi => { const sp = document.querySelector('.storytext [data-occ="' + oi + '"]'); const L = sp ? sp.textContent.length + 1 : 4; total += L; return L; });
+        let acc = 0;
+        occs.forEach((oi, k) => { const at = estMs * acc / total; acc += lens[k];
+          sr.timers.push(setTimeout(() => { if(storyRead) storySetCurrent(oi); }, at)); });
+        sr.timers.push(setTimeout(finish, estMs + 3000)); /* never hang on a lost end event */
+      } else if(Date.now() - sr.at0 > 6000){ finish(); } /* sound never came: move on */
+    } else if(!playState){ finish(); }
+  }, 120);
+}
+function storyRestartSentence(){
+  if(!storyRead) return;
+  const sr = storyRead;
+  if(sr.poll) clearInterval(sr.poll);
+  sr.timers.forEach(clearTimeout); sr.timers = [];
+  stopSpeak();
+  setTimeout(() => { if(storyRead) storyStep(); }, 80);
+}
 function pickEnVoice(){
   if(!("speechSynthesis" in window)) return null;
   const vs = speechSynthesis.getVoices().filter(x => /^en[-_]/i.test(x.lang));
@@ -944,7 +1040,7 @@ function speakTTS(text, gen){
     let started = false;
     const u = new SpeechSynthesisUtterance(text);
     u.lang = "en-US";
-    u.rate = words > 6 ? 0.88 : 0.95; /* sentences a touch slower, less mechanical */
+    u.rate = Math.min(2.4, (words > 6 ? 0.88 : 0.95) * (/\s/.test(text) ? rateMul() : 1)); /* sentences a touch slower, less mechanical; his speed chips multiply sentences */
     if(attempt === 1){ const v = pickEnVoice(); if(v) u.voice = v; }
     /* Attempts 2+ leave the voice unset on purpose: if the picked voice is
        itself the broken part, the system default voice is the way out. */
@@ -1656,6 +1752,7 @@ function renderBook(){
       '<div class="actions"><button class="secondary" data-action="book-known-all">这些我都认识，换一组</button></div>';
   } else {
     if(grp.title) h += '<h3 class="sec" style="margin-top:14px">' + escapeHtml(grp.title) + "</h3>";
+    h += '<div class="storytools"><button class="readbtn" id="storyReadBtn" data-action="story-read">▶ 朗读全文</button>' + rateChipsHtml() + "</div>";
     h += '<div class="storytext">' + storyHtml(grp.story, grp.words) + "</div>";
     if(grp.zh) h += '<details style="margin-top:6px"><summary class="small">看中文译文</summary><div class="small" style="margin-top:6px;line-height:1.8">' + escapeHtml(grp.zh) + "</div></details>";
     if(grp.missing && grp.missing.length) h += '<div class="small" style="margin-top:8px">（这些词故事里没用上：' + grp.missing.map(escapeHtml).join("、") + "，点选它们照样成卡）</div>";
@@ -1942,7 +2039,7 @@ function detailHtml(term, d, gid){
     : (d.contextSentence ? '<div class="example">出处原句：' + glossWordSpans(d.contextSentence) +
       (d.source ? '<div class="small" style="margin-top:6px">来源：' + escapeHtml(d.source) + '</div>' : '') + '</div>' : '')) +
     (d.example ? '<h3 class="sec" style="margin-top:24px">例句</h3><div class="example" style="margin-top:0">' + glossWordSpans(d.example) +
-      ' <button class="speakbtn" data-action="speak" data-text="' + escapeHtml(d.example) + '" aria-label="朗读例句">' + SPEAK_SVG + '</button>' +
+      ' <button class="speakbtn" data-action="speak" data-text="' + escapeHtml(d.example) + '" aria-label="朗读例句">' + SPEAK_SVG + '</button> ' + rateChipsHtml() +
       '<div class="small exzh" style="margin-top:6px">' + escapeHtml(stripTags(d.exampleZh || "")) + '</div>' + '</div>' : '') +
     (famWords.length ? '<h3 class="sec" style="margin-top:24px">相关词</h3><div class="tags" style="margin-top:0">' + fam + '</div>' : '') +
     (morphText ? '<div class="meaning" style="margin-top:16px"><b>词根：</b>' + escapeHtml(morphText) + '</div>' : '') +
@@ -2329,7 +2426,7 @@ function renderCardFront(){
     '<button class="flipbtn" data-action="show-answer">看释义</button>' +
     '<div class="modes"><button class="modebtn" data-action="mode-speak">跟读</button>' +
     '<button class="modebtn" data-action="mode-cloze">挖空拼写</button></div>' +
-    '';
+    '<div style="text-align:right;margin-top:10px">' + rateChipsHtml() + '</div>';
   renderGradeBar();
   try{ prefetchAudio(term, d.audio); }catch(e){}
   try{ const nx = session.queue && session.queue[0];
@@ -2356,7 +2453,7 @@ function renderCardBack(){
     ctxHtml(d) +
     sensesHtml(d) +
     (d.example ? '<div class="example">' + glossWordSpans(d.example) +
-      ' <button class="speakbtn" data-action="speak" data-text="' + escapeHtml(d.example) + '" aria-label="朗读例句">' + SPEAK_SVG + '</button>' +
+      ' <button class="speakbtn" data-action="speak" data-text="' + escapeHtml(d.example) + '" aria-label="朗读例句">' + SPEAK_SVG + '</button> ' + rateChipsHtml() +
       '<div class="small exzh" style="margin-top:6px">' + escapeHtml(stripTags(d.exampleZh || "")) + '</div>' + '</div>' : '') +
     ((d.contextWords && d.contextWords.length && !/\s/.test(term)) ? '<div class="example">同批选词：' +
       d.contextWords.map(w => '<span class="tag">' + escapeHtml(w) + '</span>').join(' ') +
@@ -3254,6 +3351,7 @@ function initPad(){
 
 /* ================= Tabs & global actions ================= */
 function switchTab(name){
+  if(name !== "book" && typeof storyRead !== "undefined" && storyRead) storyStop(false);
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x.dataset.tab === name));
   const nm = document.getElementById("navMore");
   if(nm) nm.classList.toggle("active", name === "library" || name === "settings" || name === "stats");
@@ -3335,6 +3433,13 @@ document.addEventListener("click", e => {
     glossOcc = (el.classList && el.classList.contains("bkw") && el.dataset.occ !== undefined) ? +el.dataset.occ : null;
     showGloss(el.dataset.word, el);
   }
+  else if(a === "rate-set"){
+    const r = parseFloat(el.dataset.rate) || 1;
+    try{ localStorage.setItem("wordnest_rate", String(r)); }catch(e){}
+    syncRateChips();
+    if(storyRead) storyRestartSentence();
+  }
+  else if(a === "story-read"){ if(storyRead) storyStop(false); else storyReadStart(); }
   else if(a === "gloss-pick"){
     const gi = +el.dataset.occ;
     if(!occInRange(gi)){
