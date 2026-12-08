@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.52 — English Learning</title>
+<title>WordNest V3.6.53 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -60,6 +60,7 @@ nav button.active .ico{background:#111;color:#fff}
 .bkw{display:inline-block;font-weight:800;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 .bkw.sel{background:#111;color:#fff;border-radius:4px;padding:0 3px;text-decoration:none}
 .storytext [data-occ].sel{background:#111;color:#fff;border-radius:4px;padding:0 3px}
+.bkzh{display:block;font-size:15px;line-height:1.55;color:#555;margin:2px 0 10px}
 .storytext .gw{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-y}
 .storytext{font-size:17px;line-height:1.85;margin-top:10px}
 .storytext .gw{display:inline-block}
@@ -372,7 +373,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.52 · 数据存本机</footer>
+<footer>WordNest V3.6.53 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -1652,8 +1653,7 @@ function renderBook(){
     h += '<div class="storytext">' + storyHtml(grp.story, grp.words) + "</div>";
     if(grp.zh) h += '<details style="margin-top:6px"><summary class="small">看中文译文</summary><div class="small" style="margin-top:6px;line-height:1.8">' + escapeHtml(grp.zh) + "</div></details>";
     if(grp.missing && grp.missing.length) h += '<div class="small" style="margin-top:8px">（这些词故事里没用上：' + grp.missing.map(escapeHtml).join("、") + "，点选它们照样成卡）</div>";
-    h += '<div class="meaning" style="margin-top:12px">轻点词＝看意思；下划线词点一下＝选中；手指划过一段文字＝整段选中、做成一张卡：</div>' +
-      '<div id="bookSelInfo" class="meaning" style="margin-top:10px;display:none"></div>' +
+    h += '<div class="meaning" style="margin-top:12px">轻点词＝看意思；下划线词点一下＝选中；手指划过一段＝整段选中做一张卡，划过已选的＝取消那段：</div>' +
       '<div class="actions"><button id="bookMakeBtn" data-action="book-make">把选中的做成闪卡（0）</button></div>' +
       '<div class="actions"><button class="secondary" data-action="book-finish">其余都认识，完成本组</button><button class="secondary" data-action="book-known-all">整组都认识</button></div>';
   }
@@ -1667,30 +1667,33 @@ function syncBookSelUI(){
   document.querySelectorAll("[data-occ]").forEach(sp => {
     const i = +sp.dataset.occ;
     let on = bookSel.has("w" + i) || occInRange(i);
-    if(sw && i >= Math.min(sw.start, sw.cur) && i <= Math.max(sw.start, sw.cur)) on = true;
+    if(sw && i >= Math.min(sw.start, sw.cur) && i <= Math.max(sw.start, sw.cur)) on = (sw.mode !== "erase");
     sp.classList.toggle("sel", on);
   });
-  const plan = bookPlan();
   const mb = document.getElementById("bookMakeBtn");
-  if(mb) mb.textContent = "把选中的做成闪卡（" + plan.length + "）";
-  const info = document.getElementById("bookSelInfo");
-  if(info){
-    const texts = plan.filter(c => c.type === "text");
-    if(texts.length){
-      const last = texts[texts.length - 1];
-      const zh = bookZhCache.get(last.text);
-      if(zh === undefined) bookZhFetch(last.text);
-      info.innerHTML = "已选整句/短语：「" + escapeHtml(last.text) + "」" +
-        (zh ? '<br><span style="color:#111">' + escapeHtml(zh) + "</span>" : (zh === null ? "<br>翻译中…" : ""));
-      info.style.display = "";
-    } else { info.innerHTML = ""; info.style.display = "none"; }
-  }
+  if(mb) mb.textContent = "把选中的做成闪卡（" + bookPlan().length + "）";
+  renderRangeNotes();
 }
-let bookSwipe = null, bookDownOcc = null, bookDownX = 0, bookDownY = 0;
+function renderRangeNotes(){
+  document.querySelectorAll(".bkzh").forEach(n => n.remove());
+  bookRanges.forEach(r => {
+    const sp = document.querySelector('[data-occ="' + r.to + '"]');
+    if(!sp) return;
+    const text = rangeText(r);
+    const zh = bookZhCache.get(text);
+    if(zh === undefined) bookZhFetch(text);
+    const note = document.createElement("span");
+    note.className = "bkzh";
+    note.textContent = zh ? zh : "翻译中…";
+    sp.after(note);
+  });
+}
+let bookSwipe = null, bookDownOcc = null, bookDownX = 0, bookDownY = 0, bookDownPicked = false;
 document.addEventListener("pointerdown", e => {
   const sp = e.target && e.target.closest ? e.target.closest('[data-occ]') : null;
   bookSwipe = null;
   bookDownOcc = sp ? +sp.dataset.occ : null;
+  bookDownPicked = sp ? (bookSel.has("w" + bookDownOcc) || occInRange(bookDownOcc)) : false;
   bookDownX = e.clientX; bookDownY = e.clientY;
 });
 document.addEventListener("pointermove", e => {
@@ -1698,7 +1701,8 @@ document.addEventListener("pointermove", e => {
   const dx = e.clientX - bookDownX, dy = e.clientY - bookDownY;
   if(!bookSwipe){
     /* a mostly-horizontal drag is a pick swipe; a vertical one is page scroll */
-    if(Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.4) bookSwipe = {start: bookDownOcc, cur: bookDownOcc};
+    if(Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.4)
+      bookSwipe = {start: bookDownOcc, cur: bookDownOcc, mode: bookDownPicked ? "erase" : "add"};
     else return;
   }
   let elp = null;
@@ -1708,19 +1712,43 @@ document.addEventListener("pointermove", e => {
 }, {passive: true});
 ["pointerup", "pointercancel"].forEach(ev => document.addEventListener(ev, () => {
   if(bookSwipe){
-    commitBookRange(Math.min(bookSwipe.start, bookSwipe.cur), Math.max(bookSwipe.start, bookSwipe.cur));
+    commitBookSwipe(Math.min(bookSwipe.start, bookSwipe.cur), Math.max(bookSwipe.start, bookSwipe.cur), bookSwipe.mode);
     bookSuppressAllUntil = Date.now() + 400; /* the tap that ends a swipe is not a tap */
   }
   bookSwipe = null; bookDownOcc = null;
 }, {passive: true}));
-function commitBookRange(from, to){
-  if(to <= from){
+function commitBookSwipe(from, to, mode){
+  if(mode === "erase"){
+    for(let i = from; i <= to; i++) bookSel.delete("w" + i);
+    const kept = [];
+    bookRanges.forEach(r => {
+      if(r.to < from || r.from > to){ kept.push(r); return; }
+      if(r.from < from) kept.push({from: r.from, to: from - 1});
+      if(r.to > to) kept.push({from: to + 1, to: r.to});
+    });
+    bookRanges = [];
+    kept.forEach(r => {
+      if(r.to - r.from + 1 === 1) bookSel.add("w" + r.from);
+      else if(r.to > r.from) bookRanges.push(r);
+    });
+  } else if(to <= from){
     const k = "w" + from;
     if(bookSel.has(k)) bookSel.delete(k); else bookSel.add(k);
   } else {
-    for(let i = from; i <= to; i++) bookSel.delete("w" + i);
-    bookRanges = bookRanges.filter(r => r.to < from || r.from > to);
-    bookRanges.push({from: from, to: to});
+    /* heal interrupted swipes: ranges that touch or overlap become one */
+    let nf = from, nt = to, changed = true;
+    while(changed){
+      changed = false;
+      bookRanges = bookRanges.filter(r => {
+        if(r.to + 1 >= nf && r.from - 1 <= nt){
+          if(r.from < nf || r.to > nt){ nf = Math.min(nf, r.from); nt = Math.max(nt, r.to); changed = true; }
+          return false;
+        }
+        return true;
+      });
+    }
+    for(let i = nf; i <= nt; i++) bookSel.delete("w" + i);
+    bookRanges.push({from: nf, to: nt});
     bookRanges.sort((a, b) => a.from - b.from);
   }
   syncBookSelUI();
@@ -3245,11 +3273,7 @@ document.addEventListener("click", e => {
   }
   else if(a === "retry-search"){ const t = el.dataset.term; if(t) search(t); }
   else if(a === "gloss-word"){
-    if(el.dataset.occ !== undefined){
-      if(Date.now() < bookSuppressAllUntil) return; /* that tap ended a swipe */
-      const ri = bookRanges.findIndex(r => +el.dataset.occ >= r.from && +el.dataset.occ <= r.to);
-      if(ri >= 0){ bookRanges.splice(ri, 1); syncBookSelUI(); return; } /* tap a picked stretch = unpick it */
-    }
+    if(el.dataset.occ !== undefined && Date.now() < bookSuppressAllUntil) return; /* that tap ended a swipe */
     showGloss(el.dataset.word, el);
   }
   else if(a === "gloss-speak"){ speak(el.dataset.word); }
@@ -3366,8 +3390,7 @@ document.addEventListener("click", e => {
   else if(a === "book-finish"){ finishBookGroup(true); }
   else if(a === "book-pick"){
     if(Date.now() < bookSuppressAllUntil) return; /* that tap ended a swipe */
-    const ri = bookRanges.findIndex(r => +el.dataset.occ >= r.from && +el.dataset.occ <= r.to);
-    if(ri >= 0){ bookRanges.splice(ri, 1); syncBookSelUI(); return; } /* tap a picked stretch = unpick it */
+    if(occInRange(+el.dataset.occ)) return; /* already part of a swiped stretch */
     const k = "w" + el.dataset.occ;
     if(bookSel.has(k)) bookSel.delete(k); else bookSel.add(k);
     syncBookSelUI();
