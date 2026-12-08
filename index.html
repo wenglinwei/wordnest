@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.58 — English Learning</title>
+<title>WordNest V3.6.59 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -383,7 +383,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.58 · 数据存本机</footer>
+<footer>WordNest V3.6.59 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -940,7 +940,7 @@ function storyStop(silent){
   storyClearMarks();
 }
 function storyReadStart(){
-  const st = bookState(); if(!st.group || !st.group.story) return;
+  if(!document.querySelector(".storytext [data-occ]")) return;
   stopSpeak();
   storyRead = { idx: 0, timers: [], poll: null, at0: 0 };
   const b = document.getElementById("storyReadBtn"); if(b) b.textContent = "■ 停止朗读";
@@ -1578,6 +1578,7 @@ const BOOK_SKIP = 120; /* the most basic words are skipped up front */
 let bookSel = new Set(); /* "w<occ>" = one picked word occurrence */
 let bookRanges = [];     /* committed swipes: [{from, to}] occurrence ranges, each becomes ONE card */
 let bookMade = new Set();  /* occurrences already turned into cards (persisted in the group): shown grey as a reading-position marker */
+let bookReviewIdx = null;  /* index into st.archive while re-reading a finished group's story; null = normal mode */
 let bookOcc = [];        /* per render: [{key, sent, c0, c1}] for every word in the story */
 let bookSents = [];      /* per render: [sentenceText] */
 let bookChunks = [];     /* per render: [raw sentence chunk] for exact range text */
@@ -1739,6 +1740,30 @@ function renderBook(){
   }
   const grp = st.group;
   bookMade = new Set(grp.madeOcc || []);
+  if(bookReviewIdx !== null){
+    const arc = st.archive || [];
+    if(bookReviewIdx < 0 || bookReviewIdx >= arc.length){ bookReviewIdx = null; }
+    else {
+      const e = arc[bookReviewIdx];
+      bookMade = new Set(e.madeOcc || []);
+      bookSel = new Set(); bookRanges = [];
+      const dt = e.at ? new Date(e.at) : null;
+      const dstr = dt ? (dt.getMonth() + 1) + "月" + dt.getDate() + "日" : "";
+      const navBtn = (act, idx, label) => {
+        if(idx < 0 || idx >= arc.length) return '<button class="secondary" disabled style="opacity:.35">' + label + "</button>";
+        return '<button class="secondary" data-action="' + act + '">' + label + "：" + escapeHtml(arc[idx].title || "（无题）") + "</button>";
+      };
+      let h2 = '<div class="actions"><button class="secondary" data-action="book-review-exit">← 回到当前组</button></div>';
+      h2 += '<div class="small" style="margin-top:10px">回看 · 第 ' + (bookReviewIdx + 1) + " / " + arc.length + " 篇" + (dstr ? " · " + dstr + " 读的" : "") + "</div>";
+      if(e.title) h2 += '<h3 class="sec" style="margin-top:10px">' + escapeHtml(e.title) + "</h3>";
+      h2 += '<div class="storytools"><button class="readbtn" id="storyReadBtn" data-action="story-read">▶ 朗读全文</button>' + rateChipsHtml() + "</div>";
+      h2 += '<div class="storytext">' + storyHtml(e.story, e.words) + "</div>";
+      if(e.zh) h2 += '<details style="margin-top:6px"><summary class="small">看中文译文</summary><div class="small" style="margin-top:6px;line-height:1.8">' + escapeHtml(e.zh) + "</div></details>";
+      h2 += '<div class="actions">' + navBtn("book-review-prev", bookReviewIdx - 1, "← 上一篇") + navBtn("book-review-next", bookReviewIdx + 1, "下一篇 →") + "</div>";
+      body.innerHTML = h2;
+      return;
+    }
+  }
   const total = list.length;
   const doneN = Object.keys(st.seen).length;
   const cardN = Object.values(st.seen).filter(v => v === 2).length;
@@ -1760,6 +1785,8 @@ function renderBook(){
       '<div class="actions"><button id="bookMakeBtn" data-action="book-make">把选中的做成闪卡（0）</button></div>' +
       '<div class="actions"><button class="secondary" data-action="book-finish">其余都认识，完成本组</button><button class="secondary" data-action="book-known-all">整组都认识</button></div>';
   }
+  if((st.archive || []).length)
+    h += '<div class="actions"><button class="secondary" data-action="book-review-open">📖 回看读过的故事（' + st.archive.length + ' 篇）</button></div>';
   body.innerHTML = h;
   const th = document.getElementById("bookTheme");
   if(th) th.addEventListener("change", () => { const s2 = bookState(); s2.theme = th.value; saveBookState(s2); toast("主题已设为「" + th.value + "」，下次生成时用"); });
@@ -1821,6 +1848,7 @@ document.addEventListener("pointermove", e => {
   bookSwipe = null; bookDownOcc = null;
 }, {passive: true}));
 function commitBookSwipe(from, to, mode){
+  if(bookReviewIdx !== null) return; /* re-reading is read-only */
   if(mode === "erase"){
     for(let i = from; i <= to; i++) bookSel.delete("w" + i);
     const kept = [];
@@ -1859,6 +1887,14 @@ function commitBookSwipe(from, to, mode){
 function finishBookGroup(restKnown){
   const st = bookState();
   if(!st.group) return;
+  /* Keep the story (his 2026-12-08 ask): finished groups' stories were
+     previously discarded, leaving no way to re-read them. Archive the
+     last 50 so he can browse back with prev/next. */
+  if(st.group.story){
+    st.archive = st.archive || [];
+    st.archive.push({words: st.group.words || [], title: st.group.title || "", story: st.group.story, zh: st.group.zh || "", madeOcc: st.group.madeOcc || [], at: Date.now()});
+    if(st.archive.length > 50) st.archive = st.archive.slice(st.archive.length - 50);
+  }
   st.seen = st.seen || {};
   const miss = new Set(st.group.missing || []);
   (st.group.words || []).forEach(w => { if(!st.seen[w] && !miss.has(w)) st.seen[w] = restKnown ? 1 : st.seen[w]; });
@@ -3430,7 +3466,7 @@ document.addEventListener("click", e => {
   else if(a === "retry-search"){ const t = el.dataset.term; if(t) search(t); }
   else if(a === "gloss-word"){
     if(el.dataset.occ !== undefined && Date.now() < bookSuppressAllUntil) return; /* that tap ended a swipe */
-    glossOcc = (el.classList && el.classList.contains("bkw") && el.dataset.occ !== undefined) ? +el.dataset.occ : null;
+    glossOcc = (bookReviewIdx === null && el.classList && el.classList.contains("bkw") && el.dataset.occ !== undefined) ? +el.dataset.occ : null;
     showGloss(el.dataset.word, el);
   }
   else if(a === "rate-set"){
@@ -3560,6 +3596,26 @@ document.addEventListener("click", e => {
   else if(a === "book-gen"){ generateBookStory(); }
   else if(a === "book-known-all"){ finishBookGroup(true); }
   else if(a === "book-finish"){ finishBookGroup(true); }
+  else if(a === "book-review-open"){
+    storyStop(false);
+    bookReviewIdx = ((bookState().archive || []).length) - 1;
+    renderBook();
+    try{ const bb = document.getElementById("bookBody"); if(bb && bb.scrollIntoView) bb.scrollIntoView(); }catch(e){}
+  }
+  else if(a === "book-review-exit"){ storyStop(false); bookReviewIdx = null; renderBook(); }
+  else if(a === "book-review-prev"){
+    storyStop(false);
+    if(bookReviewIdx !== null && bookReviewIdx > 0) bookReviewIdx--;
+    renderBook();
+    try{ const bb = document.getElementById("bookBody"); if(bb && bb.scrollIntoView) bb.scrollIntoView(); }catch(e){}
+  }
+  else if(a === "book-review-next"){
+    storyStop(false);
+    const n = (bookState().archive || []).length;
+    if(bookReviewIdx !== null && bookReviewIdx < n - 1) bookReviewIdx++;
+    renderBook();
+    try{ const bb = document.getElementById("bookBody"); if(bb && bb.scrollIntoView) bb.scrollIntoView(); }catch(e){}
+  }
   else if(a === "book-pick"){
     if(Date.now() < bookSuppressAllUntil) return; /* that tap ended a swipe */
     if(occInRange(+el.dataset.occ)) return; /* already part of a swiped stretch */
