@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.59 — English Learning</title>
+<title>WordNest V3.6.60 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -383,7 +383,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.59 · 数据存本机</footer>
+<footer>WordNest V3.6.60 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -924,8 +924,27 @@ function syncRateChips(){
    (playActive) and actually ending (playState cleared). Drift can never
    outlive one sentence. */
 let storyRead = null;
+let storyCurOcc = 0; /* the occurrence the reader is on right now */
+function storySavePos(occ){
+  const st = bookState();
+  if(bookReviewIdx !== null && st.archive && st.archive[bookReviewIdx]) st.archive[bookReviewIdx].readPos = occ || 0;
+  else if(st.group) st.group.readPos = occ || 0;
+  else return;
+  saveBookState(st);
+}
+function storyLoadPos(){
+  const st = bookState();
+  if(bookReviewIdx !== null && st.archive && st.archive[bookReviewIdx]) return st.archive[bookReviewIdx].readPos || 0;
+  return (st.group && st.group.readPos) || 0;
+}
+function storyBtnSync(){
+  const b = document.getElementById("storyReadBtn");
+  if(b && !storyRead) b.textContent = storyLoadPos() > 0 ? "▶ 继续朗读" : "▶ 朗读全文";
+  storyCurOcc = storyLoadPos();
+}
 function storyOccsOf(sentIdx){ const out = []; bookOcc.forEach((o, i) => { if(o.sent === sentIdx) out.push(i); }); return out; }
 function storySetCurrent(oi){
+  storyCurOcc = oi;
   document.querySelectorAll(".storytext [data-occ]").forEach(sp => {
     const i = +sp.dataset.occ;
     sp.classList.toggle("rdn", i < oi);
@@ -933,16 +952,29 @@ function storySetCurrent(oi){
   });
 }
 function storyClearMarks(){ document.querySelectorAll(".storytext [data-occ]").forEach(sp => sp.classList.remove("rdn", "rnow")); }
-function storyStop(silent){
+function storyStop(finished){
+  const wasReading = !!storyRead;
   if(storyRead){ storyRead.timers.forEach(clearTimeout); if(storyRead.poll) clearInterval(storyRead.poll); storyRead = null; }
-  const b = document.getElementById("storyReadBtn"); if(b) b.textContent = "▶ 朗读全文";
-  if(!silent) stopSpeak();
-  storyClearMarks();
+  if(finished){
+    storySavePos(0);
+    storyClearMarks();
+  } else {
+    /* a pause, not an ending (his 2026-12-08 bug report): remember the
+       word he stopped on so the next press resumes there, and leave the
+       grey trail in place as the bookmark */
+    if(wasReading && storyCurOcc > 0) storySavePos(storyCurOcc);
+    stopSpeak();
+  }
+  const b = document.getElementById("storyReadBtn");
+  if(b) b.textContent = (!finished && storyLoadPos() > 0) ? "▶ 继续朗读" : "▶ 朗读全文";
 }
 function storyReadStart(){
   if(!document.querySelector(".storytext [data-occ]")) return;
   stopSpeak();
-  storyRead = { idx: 0, timers: [], poll: null, at0: 0 };
+  const pos = storyLoadPos();
+  let startSent = 0, startOcc = null;
+  if(pos > 0 && pos < bookOcc.length){ startOcc = pos; startSent = bookOcc[pos].sent; }
+  storyRead = { idx: startSent, startOcc: startOcc, timers: [], poll: null, at0: 0 };
   const b = document.getElementById("storyReadBtn"); if(b) b.textContent = "■ 停止朗读";
   storyStep();
 }
@@ -951,13 +983,18 @@ function storyStep(){
   sr.timers.forEach(clearTimeout); sr.timers = [];
   if(sr.idx >= bookSents.length){ storyStop(true); return; }
   const sent = bookSents[sr.idx];
-  const occs = storyOccsOf(sr.idx);
+  const allOccs = storyOccsOf(sr.idx);
+  if(!allOccs.length){ sr.idx++; storyStep(); return; }
+  const fromOcc = (sr.startOcc !== null && sr.startOcc !== undefined) ? sr.startOcc : allOccs[0];
+  sr.startOcc = null;
+  const occs = allOccs.filter(o => o >= fromOcc);
   if(!occs.length){ sr.idx++; storyStep(); return; }
-  storySetCurrent(occs[0]);
+  const sentText = fromOcc === allOccs[0] ? sent : rangeText({from: fromOcc, to: allOccs[allOccs.length - 1]});
+  storySetCurrent(fromOcc);
   sr.at0 = Date.now();
-  speak(sent);
+  speak(sentText);
   const m = rateMul();
-  const estMs = Math.max(700, sent.length / (13 * m) * 1000);
+  const estMs = Math.max(700, sentText.length / (13 * m) * 1000);
   let started = false, done = false;
   const finish = () => {
     if(done) return; done = true;
@@ -970,7 +1007,7 @@ function storyStep(){
   };
   sr.poll = setInterval(() => {
     if(!storyRead){ clearInterval(sr.poll); return; }
-    if(playState && playState.text !== sent){ storyStop(false); return; } /* he tapped something else */
+    if(playState && playState.text !== sentText){ storyStop(false); return; } /* he tapped something else */
     if(!started){
       if(playActive()){
         started = true;
@@ -1761,6 +1798,7 @@ function renderBook(){
       if(e.zh) h2 += '<details style="margin-top:6px"><summary class="small">看中文译文</summary><div class="small" style="margin-top:6px;line-height:1.8">' + escapeHtml(e.zh) + "</div></details>";
       h2 += '<div class="actions">' + navBtn("book-review-prev", bookReviewIdx - 1, "← 上一篇") + navBtn("book-review-next", bookReviewIdx + 1, "下一篇 →") + "</div>";
       body.innerHTML = h2;
+      storyBtnSync();
       return;
     }
   }
@@ -1788,6 +1826,7 @@ function renderBook(){
   if((st.archive || []).length)
     h += '<div class="actions"><button class="secondary" data-action="book-review-open">📖 回看读过的故事（' + st.archive.length + ' 篇）</button></div>';
   body.innerHTML = h;
+  storyBtnSync();
   const th = document.getElementById("bookTheme");
   if(th) th.addEventListener("change", () => { const s2 = bookState(); s2.theme = th.value; saveBookState(s2); toast("主题已设为「" + th.value + "」，下次生成时用"); });
   syncBookSelUI();
