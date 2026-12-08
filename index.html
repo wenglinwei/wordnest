@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.54 — English Learning</title>
+<title>WordNest V3.6.55 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -373,7 +373,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.54 · 数据存本机</footer>
+<footer>WordNest V3.6.55 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -2652,18 +2652,56 @@ function buildOcrTokens(words){
   const items = words.filter(w => w && w.text && w.bbox).map(w => ({
     raw: String(w.text).trim(), bbox: w.bbox, selected: false, mark: null, conf: (typeof w.confidence === "number" ? w.confidence : null)
   })).filter(t => t.raw);
-  /* cluster into lines by vertical overlap, then sort by x */
-  items.sort((a,b) => (a.bbox.y0 - b.bbox.y0) || (a.bbox.x0 - b.bbox.x0));
+  /* Nobody photographs a page perfectly flat: a few degrees of tilt (or
+     the curve near a book's spine) makes a word's raw y wander by more
+     than a line height across the page, and naive y-clustering then
+     interleaves neighbouring lines — the scramble he photographed on
+     2026-12-08. So first estimate the page's skew from the word centres
+     themselves: the angle whose rotated centres stack into the tightest
+     horizontal bands (projection-profile peakiness). Then cluster and
+     sort in the de-rotated frame. */
+  items.forEach(t => {
+    t._cx = (t.bbox.x0 + t.bbox.x1)/2; t._cy = (t.bbox.y0 + t.bbox.y1)/2;
+    t._h = Math.max(4, t.bbox.y1 - t.bbox.y0);
+  });
+  const hs = items.map(t => t._h).sort((a,b) => a-b);
+  const medH = hs.length ? hs[Math.floor(hs.length/2)] : 20;
+  let phi = 0;
+  if(items.length >= 4){
+    const binW = Math.max(6, medH*0.55);
+    let best = -1;
+    for(let deg = -10; deg <= 10; deg += 0.5){
+      const a = deg*Math.PI/180, s = Math.sin(a), c = Math.cos(a);
+      for(const off of [0, binW/2]){
+        const bins = new Map();
+        items.forEach(t => {
+          const ry = -s*t._cx + c*t._cy;
+          const k = Math.floor((ry + off)/binW);
+          bins.set(k, (bins.get(k)||0) + 1);
+        });
+        let score = 0;
+        bins.forEach(n => { score += n*n; });
+        if(score > best){ best = score; phi = a; }
+      }
+    }
+  }
+  const sp = Math.sin(phi), cp = Math.cos(phi);
+  items.forEach(t => {
+    t._rx = cp*t._cx + sp*t._cy;
+    t._ry = -sp*t._cx + cp*t._cy;
+  });
+  items.sort((a,b) => (a._ry - b._ry) || (a._rx - b._rx));
   const lines = [];
   items.forEach(t => {
-    const h = t.bbox.y1 - t.bbox.y0, cy = (t.bbox.y0 + t.bbox.y1)/2;
-    let line = lines.find(l => Math.abs(l.cy - cy) < Math.max(8, h*0.6));
-    if(!line){ line = {cy: cy, items: []}; lines.push(line); }
-    line.items.push(t); line.cy = (line.cy*(line.items.length-1) + cy)/line.items.length;
+    const tol = Math.max(8, t._h*0.55);
+    let line = lines.length ? lines[lines.length-1] : null;
+    if(!line || Math.abs(line.cy - t._ry) >= tol){ line = {cy: t._ry, items: []}; lines.push(line); }
+    line.items.push(t);
+    /* the anchor follows the line's own drift (page curve), gently */
+    line.cy = line.cy + (t._ry - line.cy)/line.items.length;
   });
-  lines.sort((a,b) => a.cy - b.cy);
   const tokens = [];
-  lines.forEach((l, li) => { l.items.sort((a,b) => a.bbox.x0 - b.bbox.x0);
+  lines.forEach((l, li) => { l.items.sort((a,b) => a._rx - b._rx);
     l.items.forEach((t, ti) => {
       /* English has no standalone "l": at a line start it is the pronoun
          "I" misread. ("1" is NOT converted — Bible verse numbers are real.) */
