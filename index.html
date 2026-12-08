@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.55 — English Learning</title>
+<title>WordNest V3.6.56 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -61,6 +61,8 @@ nav button.active .ico{background:#111;color:#fff}
 .bkw.sel{background:#111;color:#fff;border-radius:4px;padding:0 3px;text-decoration:none}
 .storytext [data-occ].sel{background:#111;color:#fff;border-radius:4px;padding:0 3px}
 .bkzh{display:block;font-size:15px;line-height:1.55;color:#555;margin:2px 0 10px}
+.storytext [data-occ].made{color:#a6a6ad}
+.storytext .bkw.made{color:#a6a6ad;text-decoration-color:#c9c9d1}
 .storytext .gw{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;touch-action:pan-y}
 .storytext{font-size:17px;line-height:1.85;margin-top:10px}
 .storytext .gw{display:inline-block}
@@ -373,7 +375,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.55 · 数据存本机</footer>
+<footer>WordNest V3.6.56 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -1478,6 +1480,7 @@ async function enrichCtxSense(term){
 const BOOK_SKIP = 120; /* the most basic words are skipped up front */
 let bookSel = new Set(); /* "w<occ>" = one picked word occurrence */
 let bookRanges = [];     /* committed swipes: [{from, to}] occurrence ranges, each becomes ONE card */
+let bookMade = new Set();  /* occurrences already turned into cards (persisted in the group): shown grey as a reading-position marker */
 let bookOcc = [];        /* per render: [{key, sent, c0, c1}] for every word in the story */
 let bookSents = [];      /* per render: [sentenceText] */
 let bookChunks = [];     /* per render: [raw sentence chunk] for exact range text */
@@ -1546,8 +1549,9 @@ function storyHtml(story, targets){
         const occ = bookOcc.length;
         bookOcc.push({key: key, sent: sentIdx, c0: off, c1: off + tok.length});
         const sel = bookSel.has("w" + occ) || bookRanges.some(r => occ >= r.from && occ <= r.to);
-        if(hit) return '<span class="gw bkw' + (sel ? " sel" : "") + '" data-action="book-pick" data-occ="' + occ + '">' + escapeHtml(tok) + "</span>";
-        return '<span class="gw' + (sel ? " sel" : "") + '" data-action="gloss-word" data-word="' + escapeHtml(low) + '" data-occ="' + occ + '">' + escapeHtml(tok) + "</span>";
+        const cls = sel ? " sel" : (bookMade.has(occ) ? " made" : "");
+        if(hit) return '<span class="gw bkw' + cls + '" data-action="book-pick" data-occ="' + occ + '">' + escapeHtml(tok) + "</span>";
+        return '<span class="gw' + cls + '" data-action="gloss-word" data-word="' + escapeHtml(low) + '" data-occ="' + occ + '">' + escapeHtml(tok) + "</span>";
       });
     }).join("");
     return '<p style="margin:0 0 10px">' + inner + "</p>";
@@ -1596,7 +1600,7 @@ async function generateBookStory(){
   const words = st.group.words;
   const body = document.getElementById("bookBody");
   if(body) body.innerHTML = '<div class="meaning"><span class="spin"></span>正在用今天的 ' + words.length + ' 个词写故事…</div>';
-  const THEME_GUIDE = {"信仰生活（现代故事）": "The story is about ordinary people in modern, present-day life, told in a contemporary voice. It may naturally include elements of Christian faith (such as prayer, church, gratitude, forgiveness, or a moral choice), but do NOT retell, adapt, or imitate any Bible story, biblical character, or biblical event."};
+  const THEME_GUIDE = {"信仰生活（现代故事）": "Write in the pattern of a modern daily devotional in the spirit of Paul David Tripp's Everyday Gospel: begin with an ordinary present-day moment (work pressure, a sleepless night, a child's question, a disappointment, a small kindness) that surfaces a struggle of the heart \u2014 anxiety, impatience, pride, self-reliance, fear of the future \u2014 and let the character be steadied by a truth of the gospel. Faith is the heart of the story, not a decoration: prayer, Scripture, church community, gratitude, forgiveness, or trusting God in trouble must drive what happens. Weave ONE or TWO short Bible verses into the story as exact quoted text with their reference (for example, Psalm 46:1), at the moment they speak into the character's situation \u2014 the character may read them in a morning devotion, recall them, or receive them from a friend. Quote from the World English Bible (public domain), each quote under 25 words; the verses count toward the story's length. Still: do NOT retell, adapt, or imitate any Bible story, biblical character, or biblical event; everyone in the story is an ordinary person of today."};
   const theme = st.theme && st.theme !== "随机" ? " " + (THEME_GUIDE[st.theme] || ("Theme: " + st.theme + ".")) : "";
   const prompt = "You are a storyteller for a Chinese IELTS learner. Write one short, engaging story (200-260 words, plain B1-level English apart from the target words) that naturally uses ALL of these target words (any natural form of each word counts): " + words.join(", ") + "." + theme + " Reply in EXACTLY this format and nothing else:\nTITLE: <a short title>\nSTORY:\n<the story>\nZH:\n<the full Chinese translation of the story>";
   const raw = await aiRaw(prompt, 0.8, 60000);
@@ -1637,6 +1641,7 @@ function renderBook(){
     saveBookState(st);
   }
   const grp = st.group;
+  bookMade = new Set(grp.madeOcc || []);
   const total = list.length;
   const doneN = Object.keys(st.seen).length;
   const cardN = Object.values(st.seen).filter(v => v === 2).length;
@@ -1808,6 +1813,12 @@ async function makeBookCards(){
     if(e){ st.seen = st.seen || {}; st.seen[w] = 2; }
     made.push(w);
   });
+  /* remember exactly which stretches became cards: they stay grey in
+     the story as his made-marker and reading-position anchor */
+  const nm = new Set(st.group.madeOcc || []);
+  bookSel.forEach(k => { const i2 = parseInt(String(k).slice(1), 10); if(!isNaN(i2)) nm.add(i2); });
+  bookRanges.forEach(r => { for(let i2 = r.from; i2 <= r.to; i2++) nm.add(i2); });
+  st.group.madeOcc = Array.from(nm);
   cardSource = "search";
   saveLib(lib);
   saveBookState(st);
