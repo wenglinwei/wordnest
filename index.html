@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.53 — English Learning</title>
+<title>WordNest V3.6.54 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -373,7 +373,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.53 · 数据存本机</footer>
+<footer>WordNest V3.6.54 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -3560,6 +3560,26 @@ function testLoadUrl(url, ms){
     try{ au.load(); }catch(e){ fin(false, "加载失败"); }
   });
 }
+async function testCloudTTS(){
+  const s = ttsSettings();
+  if(!s.key) return "未设置 Key — 句子只能用系统朗读，会被静音键挡住";
+  const region = (s.region || "eastasia").trim() || "eastasia";
+  const voice = s.voice || "en-US-JennyNeural";
+  const ssml = "<speak version='1.0' xml:lang='en-US'><voice name='" + voice + "'>courage</voice></speak>";
+  const t0 = Date.now();
+  let to = null;
+  try{
+    const ctrl = new AbortController(); to = setTimeout(() => ctrl.abort(), 8000);
+    const r = await fetch("https://" + region + ".tts.speech.microsoft.com/cognitiveservices/v1", {
+      method: "POST", signal: ctrl.signal,
+      headers: { "Ocp-Apim-Subscription-Key": s.key, "Content-Type": "application/ssml+xml", "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3" },
+      body: ssml });
+    clearTimeout(to);
+    const secs = ((Date.now() - t0) / 1000).toFixed(1);
+    if(r.ok) return "✓ " + secs + " 秒返回（句子走云端，不怕静音键）";
+    return "✗ 服务器拒绝 HTTP " + r.status + (r.status === 401 || r.status === 403 ? "（Key 不对或无权限）" : (r.status === 404 ? "（区域不对）" : ""));
+  }catch(e){ if(to) clearTimeout(to); return "✗ 连不上（网络问题或超时）"; }
+}
 async function runAudioDiag(){
   const out = document.getElementById("diagOut"); if(out) out.textContent = "";
   setPlaybackSession();
@@ -3590,6 +3610,7 @@ async function runAudioDiag(){
     tryOnce();
   });
   diagLine("4. 系统朗读：" + sres);
+  diagLine("5. 云端语音：" + await testCloudTTS());
   diagLine("系统声音数量：" + (("speechSynthesis" in window) ? speechSynthesis.getVoices().length : 0));
 }
 document.getElementById("diagBtn").addEventListener("click", runAudioDiag);
