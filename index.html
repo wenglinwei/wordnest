@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.62 — English Learning</title>
+<title>WordNest V3.6.63 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -388,7 +388,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.62 · 数据存本机</footer>
+<footer>WordNest V3.6.63 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -1651,6 +1651,10 @@ function bookEntry(word){
   const list = bookList() || [];
   return list.find(e => e[0] === word) || null;
 }
+function bookGroupSize(st){
+  const n = st && st.groupSize;
+  return (n === 10 || n === 20 || n === 30 || n === 40) ? n : 20;
+}
 function nextBookGroup(st){
   const list = bookList(); if(!list) return [];
   const lib = loadLib(); const seen = st.seen || {};
@@ -1658,7 +1662,7 @@ function nextBookGroup(st){
   for(const e of list){
     if(seen[e[0]] || lib[e[0]]) continue;
     out.push(e[0]);
-    if(out.length >= 20) break;
+    if(out.length >= bookGroupSize(st)) break;
   }
   return out;
 }
@@ -1747,7 +1751,7 @@ async function generateBookStory(){
   if(body) body.innerHTML = '<div class="meaning"><span class="spin"></span>正在用今天的 ' + words.length + ' 个词写故事…</div>';
   const THEME_GUIDE = {"信仰生活（现代故事）": "Write in the pattern of a modern daily devotional in the spirit of Paul David Tripp's Everyday Gospel: begin with an ordinary present-day moment (work pressure, a sleepless night, a child's question, a disappointment, a small kindness) that surfaces a struggle of the heart \u2014 anxiety, impatience, pride, self-reliance, fear of the future \u2014 and let the character be steadied by a truth of the gospel. Faith is the heart of the story, not a decoration: prayer, Scripture, church community, gratitude, forgiveness, or trusting God in trouble must drive what happens. Weave ONE or TWO short Bible verses into the story as exact quoted text with their reference (for example, Psalm 46:1), at the moment they speak into the character's situation \u2014 the character may read them in a morning devotion, recall them, or receive them from a friend. Quote from the World English Bible (public domain), each quote under 25 words; the verses count toward the story's length. Still: do NOT retell, adapt, or imitate any Bible story, biblical character, or biblical event; everyone in the story is an ordinary person of today."};
   const theme = st.theme && st.theme !== "随机" ? " " + (THEME_GUIDE[st.theme] || ("Theme: " + st.theme + ".")) : "";
-  const prompt = "You are a storyteller for a Chinese IELTS learner. Write one short, engaging story (200-260 words, plain B1-level English apart from the target words) that naturally uses ALL of these target words (any natural form of each word counts): " + words.join(", ") + "." + theme + " Reply in EXACTLY this format and nothing else:\nTITLE: <a short title>\nSTORY:\n<the story>\nZH:\n<the full Chinese translation of the story>";
+  const prompt = "You are a storyteller for a Chinese IELTS learner. Write one short, engaging story (" + (words.length * 10) + "-" + (words.length * 13) + " words, plain B1-level English apart from the target words) that naturally uses ALL of these target words (any natural form of each word counts): " + words.join(", ") + "." + theme + " Reply in EXACTLY this format and nothing else:\nTITLE: <a short title>\nSTORY:\n<the story>\nZH:\n<the full Chinese translation of the story>";
   const raw = await aiRaw(prompt, 0.8, 60000);
   if(raw === null){ toast("故事生成失败：" + (aiLastError || "未知原因")); renderBook(); return; }
   const out = {title: "", story: "", zh: ""};
@@ -1818,6 +1822,8 @@ function renderBook(){
   let h = '<div class="small">已处理 ' + doneN + ' / ' + total + ' 词 · 已成卡 ' + cardN + ' 张（词表按词频排列，已跳过最基础的 ' + BOOK_SKIP + ' 个）</div>';
   h += '<div class="field" style="margin-top:10px"><label>故事主题</label><select id="bookTheme" style="width:100%;border:1.5px solid #e5e7eb;border-radius:12px;padding:11px 12px;font-size:16px;background:#fff">' +
     ["随机","校园","职场","旅行","侦探","科幻","信仰生活（现代故事）"].map(x => '<option value="' + x + '"' + (st.theme === x ? " selected" : "") + ">" + x + "</option>").join("") + "</select></div>";
+  h += '<div class="field" style="margin-top:10px"><label>每组词数</label><div>' +
+    [10, 20, 30, 40].map(n => '<button class="ratechip' + (bookGroupSize(st) === n ? " on" : "") + '" data-action="book-size" data-n="' + n + '">' + n + "</button>").join(" ") + "</div></div>";
   if(!grp.story){
     h += '<div class="meaning" style="margin-top:6px">今天的 ' + grp.words.length + ' 个词：</div><div style="margin-top:8px">' +
       grp.words.map(w => { const e = bookEntry(w); return '<span class="bkchip">' + escapeHtml(w) + (e ? ' <span class="z">' + escapeHtml(e[3]) + "</span>" : "") + "</span>"; }).join("") + "</div>" +
@@ -3553,6 +3559,14 @@ document.addEventListener("click", e => {
     rateOverride = (r === 1 ? null : r);
     syncRateChips();
     if(storyRead) storyRestartSentence();
+  }
+  else if(a === "book-size"){
+    const n = parseInt(el.dataset.n, 10) || 20;
+    const s2 = bookState(); s2.groupSize = n;
+    const hasStory = !!(s2.group && s2.group.story);
+    if(s2.group && !s2.group.story) s2.group = null; /* no story yet: re-pick at the new size right away */
+    saveBookState(s2); renderBook();
+    toast(hasStory ? "每组 " + n + " 个词，下组生效" : "每组 " + n + " 个词");
   }
   else if(a === "story-read"){ if(storyRead) storyStop(false); else storyReadStart(); }
   else if(a === "gloss-pick"){
