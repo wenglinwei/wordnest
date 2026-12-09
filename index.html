@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.60 — English Learning</title>
+<title>WordNest V3.6.61 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -156,6 +156,11 @@ footer{text-align:center;color:#9a9a9a;font-size:12px;margin-top:25px;line-heigh
 .grades button:active{background:#111;color:#fff;border-color:#111}
 .grades .iv{display:block;font-size:11px;font-weight:400;color:#8a8a8a;margin-top:2px}
 .grades button:active .iv{color:#ddd}
+#session{perspective:1100px}
+.revcard{transition:transform .17s ease-in}
+.revcard.flip-out{transform:rotateY(86deg)}
+.revcard.flip-in{animation:wnflipin .2s ease-out}
+@keyframes wnflipin{from{transform:rotateY(-86deg)}to{transform:rotateY(0)}}
 .modes{display:flex;gap:9px;margin-top:12px}
 .modebtn{flex:1;padding:12px 0;border-radius:999px;border:1.5px solid #d9d9d9;background:#fff;font-weight:700;font-size:14px;cursor:pointer;color:#111}
 .modebtn.on{background:#111;color:#fff;border-color:#111}
@@ -383,7 +388,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.60 · 数据存本机</footer>
+<footer>WordNest V3.6.61 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -2485,6 +2490,21 @@ function renderGradeBar(){
   bar.innerHTML = '<div class="grades">' +
     gb("again","重来") + gb("hard","困难") + gb("good","良好") + gb("easy","简单") + '</div>';
 }
+/* His 2026-12-09 redesign: the card itself is the flip control, like
+   every other flashcard app — tap the card, it turns over with an
+   animation; tap the back, it turns back. The swap happens at the
+   edge-on midpoint so it reads as one physical card. */
+function flipCard(toBack){
+  const render = () => {
+    if(toBack) renderCardBack(); else renderCardFront();
+    const c2 = document.querySelector("#session .revcard");
+    if(c2){ c2.classList.add("flip-in"); setTimeout(() => c2.classList.remove("flip-in"), 240); }
+  };
+  const card = document.querySelector("#session .revcard");
+  if(!card){ render(); return; }
+  card.classList.add("flip-out");
+  setTimeout(render, 170);
+}
 function renderCardFront(){
   hideGloss();
   const term = session.current;
@@ -2493,15 +2513,15 @@ function renderCardFront(){
   closeMode();
   const sent = cardSentence(d, term);
   document.getElementById("session").innerHTML =
-    '<div class="card revcard" data-action="speak" data-text="' + escapeHtml(sent || term) + '" style="cursor:pointer">' + progressHtml() +
+    '<div class="card revcard" data-action="flip" style="cursor:pointer">' + progressHtml() +
     (sent ? '<div class="sent">' + tappableSentHtml(sent, term) + '</div>' : '') +
     '<div class="fc"><div class="fcword">' + (/\s/.test(term) ? glossWordSpans(term) : escapeHtml(term)) + '</div>' +
     (d.phonetic ? '<div class="phonetic">' + escapeHtml(sanitizePhonetic(d.phonetic)) + '</div>' : '') +
-    '<div class="hint">点卡片听发音</div></div></div>' +
-    '<button class="flipbtn" data-action="show-answer">看释义</button>' +
+    '<div style="margin-top:12px">' + speakBtn(sent || term, d.audio) + '</div>' +
+    '<div class="hint">点卡片看释义</div></div></div>' +
     '<div class="modes"><button class="modebtn" data-action="mode-speak">跟读</button>' +
     '<button class="modebtn" data-action="mode-cloze">挖空拼写</button></div>' +
-    '<div style="text-align:right;margin-top:10px">' + rateChipsHtml() + '</div>';
+    '';
   renderGradeBar();
   try{ prefetchAudio(term, d.audio); }catch(e){}
   try{ const nx = session.queue && session.queue[0];
@@ -2520,7 +2540,7 @@ function renderCardBack(){
   const lib = loadLib(); const card = lib[term] || newCard(term);
   const d = card.detail || findLocal(term) || {zh:"", meaning:"（暂无释义，可在查询页用 AI 深挖补充）", example:"", family:[], root:""};
   document.getElementById("session").innerHTML =
-    '<div class="card revcard">' + progressHtml() +
+    '<div class="card revcard" data-action="flip-back" style="cursor:pointer">' + progressHtml() +
     '<div><span class="word" style="font-size:26px">' + (/\s/.test(term) ? glossWordSpans(term) : escapeHtml(term)) + '</span>' + speakBtn(term, d.audio) +
     (d.phonetic ? '<span class="phonetic">' + escapeHtml(sanitizePhonetic(d.phonetic)) + '</span>' : '') + '</div>' +
     (d.pos ? '<div class="pos">' + escapeHtml(d.pos) + '</div>' : '') +
@@ -2536,9 +2556,9 @@ function renderCardBack(){
     : (d.contextSentence ? '<div class="example">出处原句：' + escapeHtml(d.contextSentence) +
       (d.source ? '<div class="small" style="margin-top:6px">来源：' + escapeHtml(d.source) + '</div>' : '') + '</div>' : '')) +
     (cleanRootText(d.root || "") ? '<div class="meaning" style="margin-top:10px"><b>词根：</b>' + escapeHtml(cleanRootText(d.root)) + '</div>' : '') +
+    '</div>' +
     '<div class="modes"><button class="modebtn" data-action="mode-speak">跟读</button>' +
-    '<button class="modebtn" data-action="mode-cloze">挖空拼写</button></div>' +
-    '</div>';
+    '<button class="modebtn" data-action="mode-cloze">挖空拼写</button></div>';
   if(d.example && !d.exampleZh) enrichExampleZh(term);
   renderGradeBar();
 }
@@ -3083,6 +3103,7 @@ function renderCapture(){
   renderCapGroups();
   ensureCapTranslations();
 }
+function capNormSent(s){ return String(s || "").toLowerCase().replace(/[^a-z0-9\u4e00-\u9fff ]+/g, "").replace(/\s+/g, " ").trim(); }
 function renderCapGroups(){
   const st = captureState; if(!st) return;
   const el = document.getElementById("capGroups"); if(!el) return;
@@ -3098,7 +3119,10 @@ function renderCapGroups(){
       '</div>' +
       '<span class="g">' + zh +
       '<br><span style="color:#8a8a8a;font-size:12.5px">' + (g.indices.length > 1 ? '短语' : '单词') +
-      ' · ' + escapeHtml(g.sentence || g.text) + '</span></span>' +
+      /* his 2026-12-09 screenshot: a whole-sentence group repeated its own
+         sentence right below itself — show the source sentence only when
+         it adds something the group text does not already say */
+      ((g.sentence && capNormSent(g.sentence) !== capNormSent(g.text)) ? ' · ' + escapeHtml(g.sentence) : '') + '</span></span>' +
       '</div>';
   }).join("") : '<div class="small">点词选中，选中后自动翻译。</div>';
 }
@@ -3459,7 +3483,8 @@ document.addEventListener("click", e => {
   else if(a === "lookup") search(term);
   else if(a === "start-review") startReview();
   else if(a === "start-review-one") startReview(term);
-  else if(a === "show-answer"){ if(session){ session.showing = true; renderCardBack(); } }
+  else if(a === "show-answer" || a === "flip"){ if(session){ session.showing = true; flipCard(true); } }
+  else if(a === "flip-back"){ if(session){ session.showing = false; flipCard(false); } }
   else if(a === "grade") gradeCurrent(el.dataset.grade);
   else if(a === "undo-grade"){
     const u = undoState;
