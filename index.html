@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.63 — English Learning</title>
+<title>WordNest V3.6.64 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -62,6 +62,7 @@ nav button.active .ico{background:#111;color:#fff}
 .bkw.sel{background:#111;color:#fff;border-radius:4px;padding:0 3px;text-decoration:none}
 .storytext [data-occ].sel{background:#111;color:#fff;border-radius:4px;padding:0 3px}
 .bkzh{display:block;font-size:15px;line-height:1.55;color:#555;margin:2px 0 10px}
+.bkmake{display:inline-block;margin-top:7px;background:#111;color:#fff;border:none;font-size:13.5px;font-weight:700;padding:8px 16px;border-radius:999px;cursor:pointer}
 .storytext [data-occ].made{color:#a6a6ad}
 .storytext [data-occ].rdn{color:#a6a6ad}
 .storytext [data-occ].rnow{text-decoration:underline;text-decoration-thickness:2.5px;text-underline-offset:5px;font-weight:700}
@@ -388,7 +389,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.63 · 数据存本机</footer>
+<footer>WordNest V3.6.64 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -1870,6 +1871,19 @@ function renderRangeNotes(){
     const note = document.createElement("span");
     note.className = "bkzh";
     note.textContent = zh ? zh : "翻译中…";
+    /* His 2026-12-09 ask: with a long story the make button at the very
+       bottom is a scroll away — put the same button right under the
+       selected sentence. It commits everything currently selected,
+       exactly like the bottom button (same label, same count). */
+    const planN = bookPlan().length;
+    if(planN){
+      const btn = document.createElement("button");
+      btn.className = "bkmake";
+      btn.dataset.action = "book-make";
+      btn.textContent = "把选中的做成闪卡（" + planN + "）";
+      note.appendChild(document.createElement("br"));
+      note.appendChild(btn);
+    }
     sp.after(note);
   });
 }
