@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.61 — English Learning</title>
+<title>WordNest V3.6.62 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -388,7 +388,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.61 · 数据存本机</footer>
+<footer>WordNest V3.6.62 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -913,7 +913,12 @@ function autoSpeakOn(){ try{ return localStorage.getItem("wordnest_autospeak") !
 /* Sentence playback speed (his 2026-12-08 ask): one shared multiplier for
    sentences everywhere — lookup examples, flashcards, the book story.
    Single words always stay at natural speed. */
-function rateMul(){ try{ const v = parseFloat(localStorage.getItem("wordnest_rate") || "1"); return (v === 1.5 || v === 2) ? v : 1; }catch(e){ return 1; } }
+/* His 2026-12-09 rule: pronunciation speed is a momentary choice, not a
+   setting. Everything defaults to 1x; tapping 1.5x/2x speeds up only
+   until he moves on — a new card (or another tab) starts at 1x again. */
+let rateOverride = null;
+let rateCardTerm = null;
+function rateMul(){ return rateOverride || 1; }
 function rateChipsHtml(){
   return '<span class="ratechips">' + [1, 1.5, 2].map(r =>
     '<button class="ratechip' + (rateMul() === r ? " on" : "") + '" data-action="rate-set" data-rate="' + r + '">' + r + 'x</button>').join("") + "</span>";
@@ -2411,6 +2416,13 @@ function progressHtml(){
   return '<div class="small">进度 ' + session.done + ' / ' + session.total +
     ' · 剩余 ' + (session.queue.length + 1) + ' 张' + mix + '</div><div class="progress"><i style="width:' + pct + '%"></i></div>';
 }
+function frontSentence(s){
+  /* Dictionary examples often carry their Chinese translation in a
+     （…）tail — on the front that gives the meaning away before the
+     flip, which is exactly what he does not want (2026-12-09). Strip
+     any parenthetical containing Chinese; English-only ones stay. */
+  return String(s || "").replace(/\s*[（(][^（）()]*[\u4e00-\u9fff][^（）()]*[）)]/g, "").trim();
+}
 function cardSentence(d, term){
   const sents = [d && d.contextSentence, d && d.example].filter(Boolean);
   for(const s of sents){ if(s.toLowerCase().includes(String(term).toLowerCase())) return s; }
@@ -2508,10 +2520,11 @@ function flipCard(toBack){
 function renderCardFront(){
   hideGloss();
   const term = session.current;
+  if(rateCardTerm !== term){ rateCardTerm = term; rateOverride = null; }
   const lib = loadLib(); const card = lib[term] || {};
   const d = card.detail || findLocal(term) || {};
   closeMode();
-  const sent = cardSentence(d, term);
+  const sent = frontSentence(cardSentence(d, term));
   document.getElementById("session").innerHTML =
     '<div class="card revcard" data-action="flip" style="cursor:pointer">' + progressHtml() +
     (sent ? '<div class="sent">' + tappableSentHtml(sent, term) + '</div>' : '') +
@@ -3450,6 +3463,7 @@ function initPad(){
 
 /* ================= Tabs & global actions ================= */
 function switchTab(name){
+  rateOverride = null;
   if(name !== "book" && typeof storyRead !== "undefined" && storyRead) storyStop(false);
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x.dataset.tab === name));
   const nm = document.getElementById("navMore");
@@ -3460,6 +3474,7 @@ function switchTab(name){
   if(name === "settings") renderBetaReport();
   if(name === "book") renderBook();
   if(name === "stats") renderStats();
+  try{ syncRateChips(); }catch(e){}
   if(name === "review" && !session){
     const libR = loadLib();
     const q2 = reviewQueueTerms(libR);
@@ -3535,7 +3550,7 @@ document.addEventListener("click", e => {
   }
   else if(a === "rate-set"){
     const r = parseFloat(el.dataset.rate) || 1;
-    try{ localStorage.setItem("wordnest_rate", String(r)); }catch(e){}
+    rateOverride = (r === 1 ? null : r);
     syncRateChips();
     if(storyRead) storyRestartSentence();
   }
