@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.66 — English Learning</title>
+<title>WordNest V3.6.67 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -395,7 +395,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.66 · 数据存本机</footer>
+<footer>WordNest V3.6.67 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -2258,29 +2258,54 @@ function suggestFor(q){
   if(typeof WN_DICT === "undefined" || !WN_DICT) return [];
   q = String(q || "").trim();
   if(!q) return [];
-  let words = [];
-  if(hasCJK(q)){
+  const lib = loadLib();
+  const libWords = Object.keys(lib).filter(w => !/[\s]/.test(w));
+  const glossHits = needle => {
     const hits = [];
     for(const w in WN_DICT){
       const zh = WN_DICT[w][2] || "";
-      const idx = zh.indexOf(q);
+      const idx = zh.indexOf(needle);
       if(idx >= 0) hits.push([idx === 0 ? 0 : 1, zh.length, w]);
     }
     hits.sort((a, b) => a[0] - b[0] || a[1] - b[1] || (a[2] < b[2] ? -1 : 1));
-    words = hits.slice(0, 8).map(h => h[2]);
+    return hits.map(h => h[2]);
+  };
+  let words = [];
+  if(hasCJK(q)){
+    /* Chinese typed: his own cards first, then entries whose gloss mentions
+       it; if that is thin, widen to the first character. */
+    words = libWords.filter(w => ((lib[w].detail || {}).zh || "").includes(q));
+    for(const w of glossHits(q)) if(!words.includes(w)) words.push(w);
+    if(words.length < 4 && q.length >= 2)
+      for(const w of glossHits(q[0])) if(!words.includes(w)) words.push(w);
+    words = words.slice(0, 8);
   }else{
     const p = q.toLowerCase();
     if(!/^[a-z][a-z' -]*$/.test(p)) return [];
+    words = libWords.filter(w => w.toLowerCase().startsWith(p));
     if(!sugKeys) sugKeys = Object.keys(WN_DICT).sort();
     let lo = 0, hi = sugKeys.length;
     while(lo < hi){ const mid = (lo + hi) >> 1; if(sugKeys[mid] < p) lo = mid + 1; else hi = mid; }
     const hits = [];
     for(let i = lo; i < sugKeys.length && sugKeys[i].startsWith(p) && hits.length < 80; i++) hits.push(sugKeys[i]);
     hits.sort((a, b) => (a === p ? 0 : 1) - (b === p ? 0 : 1) || a.length - b.length || (a < b ? -1 : 1));
-    words = hits.slice(0, 8);
+    for(const w of hits) if(!words.includes(w)) words.push(w);
+    /* Related words, Youdao-style: typing a whole word also surfaces the
+       entries that share its meaning (chef -> cook). */
+    if(WN_DICT[p] && words.length < 8){
+      const kw = String(WN_DICT[p][2] || "").split(/[\uFF1B;\uFF0C,]/)[0].trim();
+      if(kw.length >= 2)
+        for(const w of glossHits(kw)) if(w !== p && !words.includes(w)) words.push(w);
+    }
+    words = words.slice(0, 8);
   }
-  return words.map(w => ({word: w, pos: SUG_POS[WN_DICT[w][1]] || "",
-    zh: String(WN_DICT[w][2] || "").replace(/[\x0d\x0a]+/g, " ").trim()}));
+  return words.map(w => {
+    const e = WN_DICT[w];
+    const zh = e ? e[2] : ((lib[w] || {}).detail || {}).zh;
+    const pos = e ? (SUG_POS[e[1]] || "") : "";
+    return {word: w, pos: pos,
+      zh: String(zh || "").replace(/[\x0d\x0a]+/g, " ").trim()};
+  });
 }
 function renderSuggest(){
   const box = document.getElementById("suggestBox");
