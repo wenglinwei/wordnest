@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.65 — English Learning</title>
+<title>WordNest V3.6.66 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -62,6 +62,11 @@ nav button.active .ico{background:#111;color:#fff}
 .bkw.sel{background:#111;color:#fff;border-radius:4px;padding:0 3px;text-decoration:none}
 .storytext [data-occ].sel{background:#111;color:#fff;border-radius:4px;padding:0 3px}
 .bkzh{display:block;font-size:15px;line-height:1.55;color:#555;margin:2px 0 10px}
+#suggestBox{margin-top:8px;border:1.5px solid #e5e7eb;border-radius:14px;overflow:hidden;background:#fff}
+.sugrow{display:flex;align-items:baseline;gap:10px;padding:11px 14px;cursor:pointer;border-top:1px solid #f0f0f2}
+.sugrow:first-child{border-top:none}
+.sugrow .w{font-weight:700;font-size:16px;flex:none}
+.sugrow .g{color:#8a8a8a;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .bkmake{display:inline-block;margin-top:7px;background:#111;color:#fff;border:none;font-size:13.5px;font-weight:700;padding:8px 16px;border-radius:999px;cursor:pointer}
 .storytext [data-occ].made{color:#a6a6ad}
 .storytext [data-occ].rdn{color:#a6a6ad}
@@ -246,6 +251,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 <button class="iconbtn" id="micBtn" title="语音输入">🎤</button>
 <button id="searchBtn">查询</button>
 </div>
+<div id="suggestBox" class="hidden"></div>
 <div id="searchHistory" class="hidden"><div class="histlbl">最近查询（点一下再看）</div><div class="chips" id="historyChips" style="margin-top:6px"></div></div>
 <div class="lastrow">
 <span id="lastLabel" class="lastlabel hidden">上次查的词</span>
@@ -389,7 +395,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.65 · 数据存本机</footer>
+<footer>WordNest V3.6.66 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -2242,7 +2248,63 @@ async function enrichFamilyGloss(term, d){
     el.innerHTML = detailHtml(term, card.detail, "graphMain");
   }
 }
+/* Live suggestions while typing (his 2026-12-10 ask, modelled on Youdao):
+   English input prefix-matches the bundled dictionary; Chinese input
+   matches entries whose gloss mentions it. Either way the rows are
+   English entries — the thing a card gets made of. All local, no network. */
+let sugKeys = null, sugTimer = null;
+const SUG_POS = {noun:"n.", verb:"v.", adjective:"adj.", adverb:"adv.", pronoun:"pron.", preposition:"prep.", conjunction:"conj.", interjection:"interj."};
+function suggestFor(q){
+  if(typeof WN_DICT === "undefined" || !WN_DICT) return [];
+  q = String(q || "").trim();
+  if(!q) return [];
+  let words = [];
+  if(hasCJK(q)){
+    const hits = [];
+    for(const w in WN_DICT){
+      const zh = WN_DICT[w][2] || "";
+      const idx = zh.indexOf(q);
+      if(idx >= 0) hits.push([idx === 0 ? 0 : 1, zh.length, w]);
+    }
+    hits.sort((a, b) => a[0] - b[0] || a[1] - b[1] || (a[2] < b[2] ? -1 : 1));
+    words = hits.slice(0, 8).map(h => h[2]);
+  }else{
+    const p = q.toLowerCase();
+    if(!/^[a-z][a-z' -]*$/.test(p)) return [];
+    if(!sugKeys) sugKeys = Object.keys(WN_DICT).sort();
+    let lo = 0, hi = sugKeys.length;
+    while(lo < hi){ const mid = (lo + hi) >> 1; if(sugKeys[mid] < p) lo = mid + 1; else hi = mid; }
+    const hits = [];
+    for(let i = lo; i < sugKeys.length && sugKeys[i].startsWith(p) && hits.length < 80; i++) hits.push(sugKeys[i]);
+    hits.sort((a, b) => (a === p ? 0 : 1) - (b === p ? 0 : 1) || a.length - b.length || (a < b ? -1 : 1));
+    words = hits.slice(0, 8);
+  }
+  return words.map(w => ({word: w, pos: SUG_POS[WN_DICT[w][1]] || "",
+    zh: String(WN_DICT[w][2] || "").replace(/[\x0d\x0a]+/g, " ").trim()}));
+}
+function renderSuggest(){
+  const box = document.getElementById("suggestBox");
+  if(!box) return;
+  const list = suggestFor(document.getElementById("q").value);
+  if(!list.length){
+    box.classList.add("hidden"); box.innerHTML = "";
+    if(typeof histWanted !== "undefined" && histWanted) renderHistory();
+    return;
+  }
+  box.innerHTML = list.map(s =>
+    '<div class="sugrow" data-action="suggest-pick" data-word="' + escapeHtml(s.word) + '">' +
+    '<span class="w">' + escapeHtml(s.word) + '</span>' +
+    '<span class="g">' + (s.pos ? escapeHtml(s.pos) + " " : "") + escapeHtml(s.zh) + '</span></div>').join("");
+  box.classList.remove("hidden");
+  const hist = document.getElementById("searchHistory");
+  if(hist) hist.classList.add("hidden");
+}
+function hideSuggest(){
+  const box = document.getElementById("suggestBox");
+  if(box){ box.classList.add("hidden"); box.innerHTML = ""; }
+}
 async function search(termArg){
+  hideSuggest();
   let term = norm(typeof termArg === "string" ? termArg : document.getElementById("q").value);
   if(!term){ toast("输入一个词，或拍照、粘贴"); return; }
   const fromInput = typeof termArg !== "string";
@@ -3600,6 +3662,7 @@ document.addEventListener("click", e => {
     syncRateChips();
     if(storyRead) storyRestartSentence();
   }
+  else if(a === "suggest-pick"){ hideSuggest(); search(el.dataset.word); }
   else if(a === "book-size"){
     const n = parseInt(el.dataset.n, 10) || 20;
     const s2 = bookState(); s2.groupSize = n;
@@ -3789,6 +3852,8 @@ document.getElementById("q").addEventListener("focus", ()=>{ clearSearchedBox();
 document.getElementById("q").addEventListener("click", clearSearchedBox);
 document.getElementById("q").addEventListener("blur", ()=>{ setTimeout(()=>{ histWanted = false; renderHistory(); }, 250); });
 document.getElementById("q").addEventListener("input", e => { e.target.classList.remove("searched"); });
+document.getElementById("q").addEventListener("input", () => { clearTimeout(sugTimer); sugTimer = setTimeout(renderSuggest, 120); });
+document.getElementById("q").addEventListener("blur", () => setTimeout(hideSuggest, 250));
 document.getElementById("micBtn").addEventListener("click", startVoice);
 function showSrcPop(){
   document.getElementById("srcPop").classList.remove("hidden");
