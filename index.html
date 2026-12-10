@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.64 — English Learning</title>
+<title>WordNest V3.6.65 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -389,7 +389,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.64 · 数据存本机</footer>
+<footer>WordNest V3.6.65 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -759,6 +759,7 @@ function playActive(){
                    "stopping" a sound that never even started */
 }
 function stopSpeak(){
+  ringerUnlockStop();
   playGen++; playState = null;
   liveAudios.forEach(a => { try{ a.pause(); }catch(e){} });
   liveAudios.clear();
@@ -1072,6 +1073,28 @@ function playDictVoice(text, gen){
     const p = au.play(); if(p && p.catch) p.catch(() => { markEnded(gen); speakFailHint(); });
   }catch(e){ speakFailHint(); }
 }
+/* Ringer-switch workaround (his standing complaint, restated 2026-12-10):
+   word recordings play through <audio> (media channel — the silent switch
+   does not apply), but sentences fall back to speechSynthesis, which iOS
+   routes through the ringer channel and mutes when the switch is on.
+   While a synth sentence speaks, keep a near-silent <audio> loop running:
+   an audible media element moves the page's audio session to the playback
+   category, which is the channel the synth then uses too. The clip is a
+   real (very low amplitude) tone, not digital silence, and it is stopped
+   the moment the utterance ends or is stopped. Code-level fix — only his
+   phone can prove it. */
+const UNLOCK_WAV = "data:audio/wav;base64,UklGRoQJAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YWAJAACAgYOEhISEg4GAf318fHx8fX+AgYKEhISEg4KAf358fHx8fX6AgYKDhISEg4KAgH59fHt8fX6AgIKDhISEg4KBgH59fHx8fH5/gIKDhISEhIKBgH99fHx8fH1/gIGDhISEhIOBgH99fHx8fH1/gIGDhISEhIOBgH9+fHx8fH1+gIGChISEhIOCgH9+fXx8fH1+gICCg4SFhIOCgIB+fXx8fH1+f4CCg4SEhISCgYB+fXx8fHx+f4CBg4SEhISDgYB/fXx8fHx9f4CBg4SEhISDgYB/fXx8fHx9f4CBgoSEhISDgoB/fnx8fHx9foCBgoOEhISDgoCAfn18e3x9foCAgoOEhISDgoGAfn18fHx8fn+AgoOEhISEgoGAf318fHx8fX+AgYOEhISEg4GAf318fHx8fX+AgYOEhISEg4GAf358fHx8fX6AgYKEhISEg4KAf359fHx8fX6AgIKDhIWEg4KAgH59fHx8fX5/gIKDhISEhIKBgH59fHx8fH5/gIGDhISEhIOBgH99fHx8fH1/gIGDhISEhIOBgH99fHx8fH1/gIGChISEhIOCgH9+fHx8fH1+gIGCg4SEhIOCgIB+fXx7fH1+gICCg4SEhIOCgYB+fXx8fHx+f4CCg4SEhISCgYB/fXx8fHx9f4CBg4SEhISDgYB/fXx8fHx9f4CBg4SEhISDgYB/fnx8fHx9foCBgoSEhISDgoB/fn18fHx9foCAgoOEhYSDgoCAfn18fHx9fn+AgoOEhISEgoGAfn18fHx8fn+AgYOEhISEg4GAf318fHx8fX+AgYOEhISEg4GAf318fHx8fX+AgYKEhISEg4KAf358fHx8fX6AgYKDhISEg4KAgH59fHt8fX6AgIKDhISEg4KBgH59fHx8fH5/gIKDhISEhIKBgH99fHx8fH1/gIGDhISEhIOBgH99fHx8fH1/gIGDhISEhIOBgH9+fHx8fH1+gIGChISEhIOCgH9+fXx8fH1+gICCg4SFhIOCgIB+fXx8fH1+f4CCg4SEhISCgYB+fXx8fHx+f4CBg4SEhISDgYB/fXx8fHx9f4CBg4SEhISDgYB/fXx8fHx9f4CBgoSEhISDgoB/fnx8fHx9foCBgoOEhISDgoCAfn18e3x9foCAgoOEhISDgoGAfn18fHx8fn+AgoOEhISEgoGAf318fHx8fX+AgYOEhISEg4GAf318fHx8fX+AgYOEhISEg4GAf358fHx8fX6AgYKEhISEg4KAf359fHx8fX6AgIKDhIWEg4KAgH59fHx8fX5/gIKDhISEhIKBgH59fHx8fH5/gIGDhISEhIOBgH99fHx8fH1/gIGDhISEhIOBgH99fHx8fH1/gIGChISEhIOCgH9+fHx8fH1+gIGCg4SEhIOCgIB+fXx7fH1+gICCg4SEhIOCgYB+fXx8fHx+f4CCg4SEhISCgYB/fXx8fHx9f4CBg4SEhISDgYB/fXx8fHx9f4CBg4SEhISDgYB/fnx8fHx9foCBgoSEhISDgoB/fn18fHx9foCAgoOEhYSDgoCAfn18fHx9fn+AgoOEhISEgoGAfn18fHx8fn+AgYOEhISEg4GAf318fHx8fX+AgYOEhISEg4GAf318fHx8fX+AgYKEhISEg4KAf358fHx8fX6AgYKDhISEg4KAgH59fHt8fX6AgIKDhISEg4KBgH59fHx8fH5/gIKDhISEhIKBgH99fHx8fH1/gIGDhISEhIOBgH99fHx8fH1/gIGDhISEhIOBgH9+fHx8fH1+gIGChISEhIOCgH9+fXx8fH1+gICCg4SFhIOCgIB+fXx8fH1+f4CCg4SEhISCgYB+fXx8fHx+f4CBg4SEhISDgYB/fXx8fHx9f4CBg4SEhISDgYB/fXx8fHx9f4CBgoSEhISDgoB/fnx8fHx9foCBgoOEhISDgoCAfn18e3x9foCAgoOEhISDgoGAfn18fHx8fn+AgoOEhISEgoGAf318fHx8fX+AgYOEhISEg4GAf318fHx8fX+AgYOEhISEg4GAf358fHx8fX6AgYKEhISEg4KAf359fHx8fX6AgIKDhIWEg4KAgH59fHx8fX5/gIKDhISEhIKBgH59fHx8fH5/gIGDhISEhIOBgH99fHx8fH1/gIGDhISEhIOBgH99fHx8fH1/gIGChISEhIOCgH9+fHx8fH1+gIGCg4SEhIOCgIB+fXx7fH1+gICCg4SEhIOCgYB+fXx8fHx+f4CCg4SEhISCgYB/fXx8fHx9f4CBg4SEhISDgYB/fXx8fHx9f4CBg4SEhISDgYB/fnx8fHx9foCBgoSEhISDgoB/fn18fHx9foCAgoOEhYSDgoCAfn18fHx9fn+AgoOEhISEgoGAfn18fHx8fn+AgYOEhISEg4GAf318fHx8fX+AgYOEhISEg4GAf318fHx8fX+AgYKEhISEg4KAf358fHx8fX6AgYKDhISEg4KAgH59fHt8fX6AgIKDhISEg4KBgH59fHx8fH5/gIKDhISEhIKBgH99fHx8fH1/gIGDhISEhIOBgH99fHx8fH1/gIGDhISEhIOBgH9+fHx8fH1+gIGChISEhIOCgH9+fXx8fH1+gICCg4SFhIOCgIB+fXx8fH1+f4CCg4SEhISCgYB+fXx8fHx+f4CBg4SEhISDgYB/fXx8fHx9f4CBg4SEhISDgYB/fXx8fHx9f4CBgoSEhISDgoB/fnx8fHx9foCBgoOEhISDgoCAfn18e3x9foCAgoOEhISDgoGAfn18fHx8fn+AgoOEhISEgoGAf318fHx8fX+AgYOEhISEg4GAf318fHx8fX+AgYOEhISEg4GAf358fHx8fX6AgYKEhISEg4KAf359fHx8fX6AgIKDhIWEg4KAgH59fHx8fX5/gIKDhISEhIKBgH59fHx8fH5/gIGDhISEhIOBgH99fHx8fH1/gIGDhISEhIOBgH99fHx8fH1/gIGChISEhIOCgH9+fHx8fH1+gIGCg4SEhIOCgIB+fXx7fH1+gICCg4SEhIOCgYB+fXx8fHx+f4CCg4SEhISCgYB/fXx8fHx9f4CBg4SEhISDgYB/fXx8fHx9f4CBg4SEhISDgYB/fnx8fHx9foCBgoSEhISDgoB/fn18fHx9foCAgoOEhYSDgoCAfn18fHx9fn+AgoOEhISEgoGAfn18fHx8fn+AgYOEhISEg4GAf318fHx8fX8=";
+let unlockEl = null;
+function ringerUnlockStart(){
+  setPlaybackSession();
+  try{
+    if(!unlockEl){ unlockEl = new Audio(); unlockEl.loop = true; unlockEl.preload = "auto"; unlockEl.src = UNLOCK_WAV; }
+    if(unlockEl.paused){ const p = unlockEl.play(); if(p && p.catch) p.catch(() => {}); }
+  }catch(e){}
+}
+function ringerUnlockStop(){
+  try{ if(unlockEl && !unlockEl.paused){ unlockEl.pause(); unlockEl.currentTime = 0; } }catch(e){}
+}
 function speakTTS(text, gen){
   if(!("speechSynthesis" in window)){ toast("这个浏览器不支持语音朗读"); return; }
   const synth = speechSynthesis;
@@ -1080,6 +1103,7 @@ function speakTTS(text, gen){
      plausible cause of the synth starting only sometimes. doSpeak
      cancels with a beat when the engine is genuinely busy. */
   const words = String(text).trim().split(/\s+/).length;
+  const isSent = /\s/.test(text);
   let attempt = 0, nudge = null;
   const stopNudge = () => { if(nudge){ clearInterval(nudge); nudge = null; } };
   const doSpeak = () => {
@@ -1093,9 +1117,10 @@ function speakTTS(text, gen){
     /* Attempts 2+ leave the voice unset on purpose: if the picked voice is
        itself the broken part, the system default voice is the way out. */
     u.onstart = () => { started = true; };
-    u.onend = () => { stopNudge(); markEnded(gen); }; u.onerror = stopNudge;
+    u.onend = () => { stopNudge(); if(isSent) ringerUnlockStop(); markEnded(gen); }; u.onerror = () => { stopNudge(); if(isSent) ringerUnlockStop(); };
     const submit = () => {
       try{ synth.resume(); }catch(e){}
+      if(isSent) ringerUnlockStart(); /* sentences only: words have their own media channel */
       synth.speak(u);
       /* iOS can leave the engine paused mid-queue after calls/Siri/
          backgrounding; keep nudging resume() until the utterance ends. */
@@ -1113,7 +1138,8 @@ function speakTTS(text, gen){
              never start, while plain <audio> still plays). Single words
              fall back to a recorded-voice service; sentences can only
              point him at the switch. */
-          if(!/\s/.test(text)) playDictVoice(text, gen); else { markEnded(gen); speakFailHint(); }
+          if(isSent) ringerUnlockStop();
+          if(!isSent) playDictVoice(text, gen); else { markEnded(gen); speakFailHint(); }
         }
       }, attempt === 1 ? 900 : 1300);
     };
