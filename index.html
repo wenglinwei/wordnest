@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.68 — English Learning</title>
+<title>WordNest V3.6.69 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -395,7 +395,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.68 · 数据存本机</footer>
+<footer>WordNest V3.6.69 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -765,7 +765,6 @@ function playActive(){
                    "stopping" a sound that never even started */
 }
 function stopSpeak(){
-  ringerUnlockStop();
   playGen++; playState = null;
   liveAudios.forEach(a => { try{ a.pause(); }catch(e){} });
   liveAudios.clear();
@@ -928,7 +927,7 @@ let rateOverride = null;
 let rateCardTerm = null;
 function rateMul(){ return rateOverride || 1; }
 function rateChipsHtml(){
-  return '<span class="ratechips">' + [1, 1.5, 2].map(r =>
+  return '<span class="ratechips">' + [1, 1.2, 1.5].map(r =>
     '<button class="ratechip' + (rateMul() === r ? " on" : "") + '" data-action="rate-set" data-rate="' + r + '">' + r + 'x</button>').join("") + "</span>";
 }
 function syncRateChips(){
@@ -1079,32 +1078,12 @@ function playDictVoice(text, gen){
     const p = au.play(); if(p && p.catch) p.catch(() => { markEnded(gen); speakFailHint(); });
   }catch(e){ speakFailHint(); }
 }
-/* Ringer-switch workaround (his standing complaint, restated 2026-12-10):
-   word recordings play through <audio> (media channel — the silent switch
-   does not apply), but sentences fall back to speechSynthesis, which iOS
-   routes through the ringer channel and mutes when the switch is on.
-   While a synth sentence speaks, keep a near-silent <audio> loop running:
-   an audible media element moves the page's audio session to the playback
-   category, which is the channel the synth then uses too. The clip is a
-   real tone at -63dB (inaudible; the first version at -28dB beeped
-   audibly on open, his 2026-12-10 report), not digital silence, and it is stopped
-   the moment the utterance ends or is stopped. Code-level fix — only his
-   phone can prove it. */
-const UNLOCK_WAV = "data:audio/wav;base64,UklGRsQPAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YaAPAAAAAAgADwAUABcAFwAVAA8ACAAAAPn/8v/s/+n/6f/r//D/9////wYADgATABcAFwAVABAACgACAPv/8//t/+n/6f/q/+//9v/9/wUADAASABYAFwAWABIACwADAPz/9P/u/+r/6P/q/+7/9P/8/wMACwASABYAFwAWABIADAAFAP3/9v/v/+r/6f/p/+3/8//7/wIACgAQABUAFwAXABMADgAGAP//9//w/+v/6f/p/+z/8v/5/wAACAAPABUAFwAXABQADwAIAAAA+P/x/+z/6f/p/+v/8f/4/wAABwAOABQAFwAXABUAEAAJAAEA+v/y/+3/6f/p/+v/8P/2//7/BQANABMAFwAXABYAEQAKAAMA+//0/+7/6v/p/+r/7v/1//3/BAAMABIAFgAYABYAEgAMAAQA/f/1/+7/6v/p/+r/7v/0//v/AwAKABEAFgAXABcAEwANAAUA/v/2//D/6//p/+n/7f/y//r/AQAJABAAFQAXABcAFAAOAAcAAAD4//H/6//p/+n/7P/x//j/AAAIAA8AFAAXABcAFQAPAAgAAAD5//L/7P/p/+n/6//w//f///8GAA4AEwAXABcAFQAQAAoAAgD7//P/7f/p/+n/6v/v//b//f8FAAwAEgAWABcAFgASAAsAAwD8//T/7v/q/+j/6v/u//T//P8DAAsAEgAWABcAFgASAAwABQD9//b/7//q/+n/6f/t//P/+/8CAAoAEAAVABcAFwATAA4ABgD///f/8P/r/+n/6f/s//L/+f8AAAgADwAVABcAFwAUAA8ACAAAAPj/8f/s/+n/6f/r//H/+P8AAAcADgAUABcAFwAVABAACQABAPr/8v/t/+n/6f/r//D/9v/+/wUADQATABcAFwAWABEACgADAPv/9P/u/+r/6f/q/+7/9f/9/wQADAASABYAGAAWABIADAAEAP3/9f/u/+r/6f/q/+7/9P/7/wMACgARABYAFwAXABMADQAFAP7/9v/w/+v/6f/p/+3/8v/6/wEACQAQABUAFwAXABQADgAHAAAA+P/x/+v/6f/p/+z/8f/4/wAACAAPABQAFwAXABUADwAIAAAA+f/y/+z/6f/p/+v/8P/3////BgAOABMAFwAXABUAEAAKAAIA+//z/+3/6f/p/+r/7//2//3/BQAMABIAFgAXABYAEgALAAMA/P/0/+7/6v/o/+r/7v/0//z/AwALABIAFgAXABYAEgAMAAUA/f/2/+//6v/p/+n/7f/z//v/AgAKABAAFQAXABcAEwAOAAYA///3//D/6//p/+n/7P/y//n/AAAIAA8AFQAXABcAFAAPAAgAAAD4//H/7P/p/+n/6//x//j/AAAHAA4AFAAXABcAFQAQAAkAAQD6//L/7f/p/+n/6//w//b//v8FAA0AEwAXABcAFgARAAoAAwD7//T/7v/q/+n/6v/u//X//f8EAAwAEgAWABgAFgASAAwABAD9//X/7v/q/+n/6v/u//T/+/8DAAoAEQAWABcAFwATAA0ABQD+//b/8P/r/+n/6f/t//L/+v8BAAkAEAAVABcAFwAUAA4ABwAAAPj/8f/r/+n/6f/s//H/+P8AAAgADwAUABcAFwAVAA8ACAAAAPn/8v/s/+n/6f/r//D/9////wYADgATABcAFwAVABAACgACAPv/8//t/+n/6f/q/+//9v/9/wUADAASABYAFwAWABIACwADAPz/9P/u/+r/6P/q/+7/9P/8/wMACwASABYAFwAWABIADAAFAP3/9v/v/+r/6f/p/+3/8//7/wIACgAQABUAFwAXABMADgAGAP//9//w/+v/6f/p/+z/8v/5/wAACAAPABUAFwAXABQADwAIAAAA+P/x/+z/6f/p/+v/8f/4/wAABwAOABQAFwAXABUAEAAJAAEA+v/y/+3/6f/p/+v/8P/2//7/BQANABMAFwAXABYAEQAKAAMA+//0/+7/6v/p/+r/7v/1//3/BAAMABIAFgAYABYAEgAMAAQA/f/1/+7/6v/p/+r/7v/0//v/AwAKABEAFgAXABcAEwANAAUA/v/2//D/6//p/+n/7f/y//r/AQAJABAAFQAXABcAFAAOAAcAAAD4//H/6//p/+n/7P/x//j/AAAIAA8AFAAXABcAFQAPAAgAAAD5//L/7P/p/+n/6//w//f///8GAA4AEwAXABcAFQAQAAoAAgD7//P/7f/p/+n/6v/v//b//f8FAAwAEgAWABcAFgASAAsAAwD8//T/7v/q/+j/6v/u//T//P8DAAsAEgAWABcAFgASAAwABQD9//b/7//q/+n/6f/t//P/+/8CAAoAEAAVABcAFwATAA4ABgD///f/8P/r/+n/6f/s//L/+f8AAAgADwAVABcAFwAUAA8ACAAAAPj/8f/s/+n/6f/r//H/+P8AAAcADgAUABcAFwAVABAACQABAPr/8v/t/+n/6f/r//D/9v/+/wUADQATABcAFwAWABEACgADAPv/9P/u/+r/6f/q/+7/9f/9/wQADAASABYAGAAWABIADAAEAP3/9f/u/+r/6f/q/+7/9P/7/wMACgARABYAFwAXABMADQAFAP7/9v/w/+v/6f/p/+3/8v/6/wEACQAQABUAFwAXABQADgAHAAAA+P/x/+v/6f/p/+z/8f/4/wAACAAPABQAFwAXABUADwAIAAAA+f/y/+z/6f/p/+v/8P/3////BgAOABMAFwAXABUAEAAKAAIA+//z/+3/6f/p/+r/7//2//3/BQAMABIAFgAXABYAEgALAAMA/P/0/+7/6v/o/+r/7v/0//z/AwALABIAFgAXABYAEgAMAAUA/f/2/+//6v/p/+n/7f/z//v/AgAKABAAFQAXABcAEwAOAAYA///3//D/6//p/+n/7P/y//n/AAAIAA8AFQAXABcAFAAPAAgAAAD4//H/7P/p/+n/6//x//j/AAAHAA4AFAAXABcAFQAQAAkAAQD6//L/7f/p/+n/6//w//b//v8FAA0AEwAXABcAFgARAAoAAwD7//T/7v/q/+n/6v/u//X//f8EAAwAEgAWABgAFgASAAwABAD9//X/7v/q/+n/6v/u//T/+/8DAAoAEQAWABcAFwATAA0ABQD+//b/8P/r/+n/6f/t//L/+v8BAAkAEAAVABcAFwAUAA4ABwAAAPj/8f/r/+n/6f/s//H/+P8AAAgADwAUABcAFwAVAA8ACAAAAPn/8v/s/+n/6f/r//D/9////wYADgATABcAFwAVABAACgACAPv/8//t/+n/6f/q/+//9v/9/wUADAASABYAFwAWABIACwADAPz/9P/u/+r/6P/q/+7/9P/8/wMACwASABYAFwAWABIADAAFAP3/9v/v/+r/6f/p/+3/8//7/wIACgAQABUAFwAXABMADgAGAP//9//w/+v/6f/p/+z/8v/5/wAACAAPABUAFwAXABQADwAIAAAA+P/x/+z/6f/p/+v/8f/4/wAABwAOABQAFwAXABUAEAAJAAEA+v/y/+3/6f/p/+v/8P/2//7/BQANABMAFwAXABYAEQAKAAMA+//0/+7/6v/p/+r/7v/1//3/BAAMABIAFgAYABYAEgAMAAQA/f/1/+7/6v/p/+r/7v/0//v/AwAKABEAFgAXABcAEwANAAUA/v/2//D/6//p/+n/7f/y//r/AQAJABAAFQAXABcAFAAOAAcAAAD4//H/6//p/+n/7P/x//j/AAAIAA8AFAAXABcAFQAPAAgAAAD5//L/7P/p/+n/6//w//f///8GAA4AEwAXABcAFQAQAAoAAgD7//P/7f/p/+n/6v/v//b//f8FAAwAEgAWABcAFgASAAsAAwD8//T/7v/q/+j/6v/u//T//P8DAAsAEgAWABcAFgASAAwABQD9//b/7//q/+n/6f/t//P/+/8CAAoAEAAVABcAFwATAA4ABgD///f/8P/r/+n/6f/s//L/+f8AAAgADwAVABcAFwAUAA8ACAAAAPj/8f/s/+n/6f/r//H/+P8AAAcADgAUABcAFwAVABAACQABAPr/8v/t/+n/6f/r//D/9v/+/wUADQATABcAFwAWABEACgADAPv/9P/u/+r/6f/q/+7/9f/9/wQADAASABYAGAAWABIADAAEAP3/9f/u/+r/6f/q/+7/9P/7/wMACgARABYAFwAXABMADQAFAP7/9v/w/+v/6f/p/+3/8v/6/wEACQAQABUAFwAXABQADgAHAAAA+P/x/+v/6f/p/+z/8f/4/wAACAAPABQAFwAXABUADwAIAAAA+f/y/+z/6f/p/+v/8P/3////BgAOABMAFwAXABUAEAAKAAIA+//z/+3/6f/p/+r/7//2//3/BQAMABIAFgAXABYAEgALAAMA/P/0/+7/6v/o/+r/7v/0//z/AwALABIAFgAXABYAEgAMAAUA/f/2/+//6v/p/+n/7f/z//v/AgAKABAAFQAXABcAEwAOAAYA///3//D/6//p/+n/7P/y//n/AAAIAA8AFQAXABcAFAAPAAgAAAD4//H/7P/p/+n/6//x//j/AAAHAA4AFAAXABcAFQAQAAkAAQD6//L/7f/p/+n/6//w//b//v8FAA0AEwAXABcAFgARAAoAAwD7//T/7v/q/+n/6v/u//X//f8EAAwAEgAWABgAFgASAAwABAD9//X/7v/q/+n/6v/u//T/+/8DAAoAEQAWABcAFwATAA0ABQD+//b/8P/r/+n/6f/t//L/+v8BAAkAEAAVABcAFwAUAA4ABwAAAPj/8f/r/+n/6f/s//H/+P8AAAgADwAUABcAFwAVAA8ACAAAAPn/8v/s/+n/6f/r//D/9////wYADgATABcAFwAVABAACgACAPv/8//t/+n/6f/q/+//9v/9/wUADAASABYAFwAWABIACwADAPz/9P/u/+r/6P/q/+7/9P/8/wMACwASABYAFwAWABIADAAFAP3/9v/v/+r/6f/p/+3/8//7/wIACgAQABUAFwAXABMADgAGAP//9//w/+v/6f/p/+z/8v/5/wAACAAPABUAFwAXABQADwAIAAAA+P/x/+z/6f/p/+v/8f/4/wAABwAOABQAFwAXABUAEAAJAAEA+v/y/+3/6f/p/+v/8P/2//7/BQANABMAFwAXABYAEQAKAAMA+//0/+7/6v/p/+r/7v/1//3/BAAMABIAFgAYABYAEgAMAAQA/f/1/+7/6v/p/+r/7v/0//v/AwAKABEAFgAXABcAEwANAAUA/v/2//D/6//p/+n/7f/y//r/AQAJABAAFQAXABcAFAAOAAcAAAD4//H/6//p/+n/7P/x//j/";
-let unlockEl = null, unlockTimer = null;
-function ringerUnlockStart(){
-  setPlaybackSession();
-  try{
-    if(!unlockEl){ unlockEl = new Audio(); unlockEl.loop = true; unlockEl.preload = "auto"; unlockEl.src = UNLOCK_WAV; }
-    if(unlockEl.paused){ const p = unlockEl.play(); if(p && p.catch) p.catch(() => {}); }
-    clearTimeout(unlockTimer);
-    unlockTimer = setTimeout(ringerUnlockStop, 30000); /* never outlive a sentence */
-  }catch(e){}
-}
-function ringerUnlockStop(){
-  clearTimeout(unlockTimer); unlockTimer = null;
-  try{ if(unlockEl && !unlockEl.paused){ unlockEl.pause(); unlockEl.currentTime = 0; } }catch(e){}
-}
+/* Sentences use speechSynthesis, which iOS routes through the ringer
+   channel: with the silent switch on they stay silent (words, being
+   recordings, do not). A near-silent media loop meant to move the
+   session to the playback category was tried 2026-12-10 and removed
+   the same day — the loop played, the speech still did not. Only a
+   cloud voice (commercial phase) fixes this. */
 function speakTTS(text, gen){
   if(!("speechSynthesis" in window)){ toast("这个浏览器不支持语音朗读"); return; }
   const synth = speechSynthesis;
@@ -1127,10 +1106,9 @@ function speakTTS(text, gen){
     /* Attempts 2+ leave the voice unset on purpose: if the picked voice is
        itself the broken part, the system default voice is the way out. */
     u.onstart = () => { started = true; };
-    u.onend = () => { stopNudge(); if(isSent) ringerUnlockStop(); markEnded(gen); }; u.onerror = () => { stopNudge(); if(isSent) ringerUnlockStop(); };
+    u.onend = () => { stopNudge(); markEnded(gen); }; u.onerror = stopNudge;
     const submit = () => {
       try{ synth.resume(); }catch(e){}
-      if(isSent) ringerUnlockStart(); /* sentences only: words have their own media channel */
       synth.speak(u);
       /* iOS can leave the engine paused mid-queue after calls/Siri/
          backgrounding; keep nudging resume() until the utterance ends. */
@@ -1148,7 +1126,6 @@ function speakTTS(text, gen){
              never start, while plain <audio> still plays). Single words
              fall back to a recorded-voice service; sentences can only
              point him at the switch. */
-          if(isSent) ringerUnlockStop();
           if(!isSent) playDictVoice(text, gen); else { markEnded(gen); speakFailHint(); }
         }
       }, attempt === 1 ? 900 : 1300);
@@ -2617,7 +2594,7 @@ async function showGloss(word, el){
 }
 document.addEventListener("click", e => {
   const t = e.target;
-  if(t && t.closest && (t.closest(".gw") || t.closest("#glossPop"))) return;
+  if(t && t.closest && (t.closest(".gw") || t.closest("#glossPop") || t.closest(".revcard"))) return;
   hideGloss();
 });
 function sentHtml(sent, term){
@@ -3635,8 +3612,17 @@ document.addEventListener("click", e => {
   else if(a === "lookup") search(term);
   else if(a === "start-review") startReview();
   else if(a === "start-review-one") startReview(term);
-  else if(a === "show-answer" || a === "flip"){ if(session){ session.showing = true; flipCard(true); } }
-  else if(a === "flip-back"){ if(session){ session.showing = false; flipCard(false); } }
+  else if(a === "show-answer" || a === "flip"){
+    /* His 2026-12-10 rule: with a word selected (gloss popup open) a tap
+       anywhere only cancels the selection; flipping is for taps when
+       nothing is selected. */
+    if(glossPopFor) hideGloss();
+    else if(session){ session.showing = true; flipCard(true); }
+  }
+  else if(a === "flip-back"){
+    if(glossPopFor) hideGloss();
+    else if(session){ session.showing = false; flipCard(false); }
+  }
   else if(a === "grade") gradeCurrent(el.dataset.grade);
   else if(a === "undo-grade"){
     const u = undoState;
