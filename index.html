@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.72 — English Learning</title>
+<title>WordNest V3.6.73 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -398,7 +398,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.72 · 数据存本机</footer>
+<footer>WordNest V3.6.73 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -1226,16 +1226,18 @@ const ETYM = {
   sap:"源自古英语 sæp（树液、汁液）：吸干汁液，引申为逐渐削弱、耗尽。",
   recast:"re-（再次）＋ cast（铸造、抛掷）：重新铸造，引申为重塑、改写。"
 };
-const MORPH_PRE = [["anti","反对、对抗"],["auto","自己、自动"],["bene","好、善"],["circum","环绕一周"],["contra","反对、相反"],["counter","反、逆"],["dys","坏的、困难的"],["extra","超出、在外"],["hyper","过度、超"],["hypo","不足、低于"],["inter","在……之间"],["intra","在……内部"],["macro","大"],["micro","微小"],["mono","单一"],["multi","许多"],["non","非、不"],["omni","全部"],["over","过度；越过"],["poly","许多"],["post","在……之后"],["pro","向前；赞成"],["retro","向后、回溯"],["semi","半"],["sub","在……之下"],["super","超、过度"],["syn","共同、一起"],["sym","共同、一起"],["tele","远"],["trans","跨越、转移"],["tri","三"],["ultra","极端、超"],["under","在……之下；不足"],["uni","一、单一"],["ab","离开、远离"],["ad","向、朝着"],["de","向下；去掉；加强"],["dis","否定；分开"],["ex","向外；前任"],["im","不（否定）"],["in","不；向内"],["pre","在……之前"],["re","再次；向后"],["un","否定：不、未"]];
-const MORPH_ROOT = [["horr","战栗、毛发竖立"],["dict","说"],["port","搬运、携带"],["scrib","写"],["script","写"],["spect","看"],["tract","拉、拖"],["ject","抛、投"],["miss","送、派"],["mit","送、派"],["duct","引导、带领"],["duc","引导、带领"],["fact","做、制作"],["fac","做、制作"],["cept","抓取、接受"],["cap","抓、握"],["tens","伸展"],["tend","伸展"],["cred","相信"],["aud","听"],["vid","看"],["vis","看"],["voc","声音、喊叫"],["chron","时间"],["geo","土地"],["bio","生命"],["path","感受、痛苦"],["phon","声音"],["graph","书写、描画"],["scop","观察"],["mort","死"],["viv","活"],["vit","生命"],["sens","感觉"],["sent","感觉"],["stit","站立"],["sta","站立"],["mot","移动"],["mov","移动"],["press","压、挤"],["rupt","破裂、断开"],["vers","转"],["vert","转"],["pos","放、置"],["pon","放、置"],["struct","建造"],["gress","行走"],["grad","步、级"],["cess","走、让"],["ced","走、让"],["curs","跑、流"],["cur","跑、流"],["flu","流动"],["gen","出生、产生"],["luc","光"],["lum","光"],["magn","大"],["min","小"],["nov","新"],["pac","和平"],["ped","脚"],["puls","推、击"],["pel","推、驱赶"],["pens","悬挂；思考"],["pend","悬挂"],["phil","爱"],["phob","恐惧"],["psych","心灵"],["terr","土地"],["vac","空"],["verb","词、言语"],["volv","滚动、卷"],["vor","吞食"],["anthropo","人类"],["demo","人民"],["theo","神"],["morph","形态"],["photo","光"],["hydr","水"],["astro","星星"],["biblio","书"],["carn","肉"],["cent","一百"],["lingu","语言、舌头"],["manu","手"],["mar","大海"],["pater","父亲"],["mater","母亲"],["prim","第一"],["reg","统治；国王"],["san","健康"],["sci","知道"],["son","声音"],["urb","城市"],["vent","来"],["ven","来"],["jud","判断"],["jur","法律、誓言"],["leg","法律"],["loc","地方"],["mem","记忆"],["ment","心智"],["pet","追求、请求"],["popul","人民"],["quer","询问"],["quest","询问"],["rect","正直、纠正"],["rid","笑"],["rog","请求、提问"],["sequ","跟随"],["serv","保存；服务"],["sign","标记"],["simil","相似"],["soci","伙伴"],["spir","呼吸"],["tact","接触"],["tang","接触"],["tect","覆盖"],["tempor","时间"],["termin","界限、终点"],["test","见证"],["tim","恐惧"],["tort","扭曲"],["trib","给予"],["turb","扰乱"],["und","波浪"],["val","有力、价值"],["veh","运载"],["via","道路"],["vinc","征服"],["vict","征服"],["vig","警醒"],["vir","男人"],["virt","美德"],["vot","誓言"],["sap","汁液；品尝、明辨"],["sol","单独；太阳"],["log","言辞、学问"],["nom","名字；法则"]];
+const MORPH_PRE = [["anti","反对、对抗"],["auto","自己、自动"],["bene","好、善"],["circum","环绕一周"],["contra","反对、相反"],["counter","反、逆"],["con","共同；加强"],["com","共同；加强"],["co","共同；一起"],["dys","坏的、困难的"],["extra","超出、在外"],["hyper","过度、超"],["hypo","不足、低于"],["inter","在……之间"],["intra","在……内部"],["macro","大"],["micro","微小"],["mono","单一"],["multi","许多"],["non","非、不"],["omni","全部"],["over","过度；越过"],["poly","许多"],["post","在……之后"],["pro","向前；赞成"],["retro","向后、回溯"],["semi","半"],["sub","在……之下"],["super","超、过度"],["syn","共同、一起"],["sym","共同、一起"],["tele","远"],["trans","跨越、转移"],["tri","三"],["ultra","极端、超"],["under","在……之下；不足"],["uni","一、单一"],["ab","离开、远离"],["ad","向、朝着"],["de","向下；去掉；加强"],["dis","否定；分开"],["ex","向外；前任"],["im","不（否定）"],["in","不；向内"],["pre","在……之前"],["re","再次；向后"],["un","否定：不、未"]];
+const MORPH_ROOT = [["horr","战栗、毛发竖立"],["dict","说"],["port","搬运、携带"],["scrib","写"],["script","写"],["spect","看"],["tract","拉、拖"],["ject","抛、投"],["miss","送、派"],["mit","送、派"],["duct","引导、带领"],["duc","引导、带领"],["fact","做、制作"],["fac","做、制作"],["cept","抓取、接受"],["cap","抓、握"],["tens","伸展"],["tend","伸展"],["cred","相信"],["aud","听"],["vid","看"],["vis","看"],["voc","声音、喊叫"],["chron","时间"],["geo","土地"],["bio","生命"],["path","感受、痛苦"],["phon","声音"],["graph","书写、描画"],["scop","观察"],["mort","死"],["viv","活"],["vit","生命"],["sens","感觉"],["sent","感觉"],["stit","站立"],["sta","站立"],["mot","移动"],["mov","移动"],["press","压、挤"],["rupt","破裂、断开"],["vers","转"],["vert","转"],["pos","放、置"],["pon","放、置"],["struct","建造"],["gress","行走"],["grad","步、级"],["cess","走、让"],["ced","走、让"],["curs","跑、流"],["cur","跑、流"],["flu","流动"],["found","流，倾泻"],["fund","流，倾泻；基础"],["fus","流，倾泻"],["fort","强壮"],["gen","出生、产生"],["luc","光"],["lum","光"],["magn","大"],["min","小"],["nov","新"],["pac","和平"],["ped","脚"],["puls","推、击"],["pel","推、驱赶"],["pens","悬挂；思考"],["pend","悬挂"],["phil","爱"],["phob","恐惧"],["psych","心灵"],["terr","土地"],["vac","空"],["verb","词、言语"],["volv","滚动、卷"],["vor","吞食"],["anthropo","人类"],["demo","人民"],["theo","神"],["morph","形态"],["photo","光"],["hydr","水"],["astro","星星"],["biblio","书"],["carn","肉"],["cent","一百"],["lingu","语言、舌头"],["manu","手"],["mar","大海"],["pater","父亲"],["mater","母亲"],["prim","第一"],["reg","统治；国王"],["san","健康"],["sci","知道"],["son","声音"],["urb","城市"],["vent","来"],["ven","来"],["jud","判断"],["jur","法律、誓言"],["leg","法律"],["loc","地方"],["mem","记忆"],["ment","心智"],["pet","追求、请求"],["popul","人民"],["quer","询问"],["quest","询问"],["rect","正直、纠正"],["rid","笑"],["rog","请求、提问"],["sequ","跟随"],["serv","保存；服务"],["sign","标记"],["simil","相似"],["soci","伙伴"],["spir","呼吸"],["tact","接触"],["tang","接触"],["tect","覆盖"],["tempor","时间"],["termin","界限、终点"],["test","见证"],["tim","恐惧"],["tort","扭曲"],["trib","给予"],["turb","扰乱"],["und","波浪"],["val","有力、价值"],["veh","运载"],["via","道路"],["vinc","征服"],["vict","征服"],["vig","警醒"],["vir","男人"],["virt","美德"],["vot","誓言"],["sap","汁液；品尝、明辨"],["sol","单独；太阳"],["log","言辞、学问"],["nom","名字；法则"]];
 const MORPH_SUF = [["tion","名词后缀：行为、过程或状态"],["sion","名词后缀：行为、过程或状态"],["ness","名词后缀：……的性质、状态"],["ment","名词后缀：行为或其结果"],["ity","名词后缀：性质、状态"],["ance","名词后缀：状态、性质"],["ence","名词后缀：状态、性质"],["dom","名词后缀：领域、状态"],["ship","名词后缀：身份、状态"],["hood","名词后缀：时期、状态"],["ism","名词后缀：主义、学说"],["ist","名词后缀：从事……的人"],["able","形容词后缀：能够……的"],["ible","形容词后缀：能够……的"],["ful","形容词后缀：充满……的"],["less","形容词后缀：没有……的"],["ious","形容词后缀：具有……性质的"],["ous","形容词后缀：具有……性质的"],["ive","形容词后缀：有……倾向的"],["ic","形容词后缀：与……有关的"],["al","形容词后缀：与……有关的"],["ly","副词后缀：以……方式地"],["ize","动词后缀：使成为……"],["ify","动词后缀：使……化"],["ate","动词/形容词后缀"],["er","名词后缀：做……的人/物"],["or","名词后缀：做……的人/物"],["ty","名词后缀：性质、状态"],["y","形容词后缀：多……的"]];
 function morphExplain(w){
   let stem = w, sufNote = "";
   for(const [p, note] of MORPH_SUF){ if(w.endsWith(p) && w.length > p.length + 2){ stem = w.slice(0, -p.length); sufNote = note; break; } }
   let preTxt = "", rest = stem;
-  for(const [p, note] of MORPH_PRE){ if(stem.startsWith(p) && stem.length > p.length + 2){ preTxt = "前缀 " + p + "-：" + note; rest = stem.slice(p.length); break; } }
-  let rootTxt = "";
-  for(const [r, note] of MORPH_ROOT){ if(rest.indexOf(r) >= 0){ rootTxt = "词根 -" + r + "-：" + note; break; } }
+  for(const [p, note] of MORPH_PRE){ if(stem.startsWith(p) && stem.length > p.length + 2){ preTxt = p + "-：" + note; rest = stem.slice(p.length); break; } }
+  let rootTxt = "", bestLen = 0;
+  for(const [r, note] of MORPH_ROOT){
+    if(r.length > bestLen && rest.indexOf(r) >= 0){ rootTxt = "-" + r + "-：" + note; bestLen = r.length; }
+  }
   const parts = [];
   if(preTxt) parts.push(preTxt);
   if(rootTxt) parts.push(rootTxt);
@@ -1540,6 +1542,10 @@ async function healBadGloss(){
   const lib = loadLib(); let changed = false;
   for(const k of Object.keys(lib)){
     const c = lib[k];
+    if(c && c.detail && /词根 -[a-z]+-：/.test(String(c.detail.root || ""))){
+      const fresh = etymologyFor(c.term || k, "");
+      if(fresh && fresh !== c.detail.root){ c.detail.root = fresh; changed = true; }
+    }
     if(c && c.detail && c.detail.phonetic && phoneticBroken(c.detail.phonetic, c.term || k)){
       const ec = findEcdict(c.term || k);
       if(ec && ec.phonetic){ c.detail.phonetic = ec.phonetic; changed = true; }
