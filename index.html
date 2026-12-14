@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.71 — English Learning</title>
+<title>WordNest V3.6.72 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -398,7 +398,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.71 · 数据存本机</footer>
+<footer>WordNest V3.6.72 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -1399,6 +1399,16 @@ async function googleTranslate(text, from, to){
   }catch(e){ return ""; }
   finally{ if(timer) clearTimeout(timer); }
 }
+function phoneticBroken(p, term){
+  /* dictionaryapi.dev sometimes returns a prefix fragment as the
+     phonetic (endow -> /ɛn-/, his 2026-12-14 screenshot). A trailing
+     hyphen, or a core far shorter than the word, means broken. */
+  const core = String(p || "").replace(/[\/\[\]\s]/g, "");
+  if(!core) return true;
+  if(/-$/.test(core)) return true;
+  const t = String(term || "").replace(/[^A-Za-z]/g, "");
+  return t.length >= 4 && core.length < Math.ceil(t.length / 2);
+}
 function sanitizePhonetic(p){
   /* ˈ/ˌ render flipped in some phone fonts; ɹ (turned r) and friends render
      as garbage on his phone — write them the way learner dictionaries do. */
@@ -1488,9 +1498,11 @@ async function enrichOnline(term, detail, entry, lemma){
     detail.family = mergeFamily([detail.family, fam], term, 8);
     detail.root = detail.root || etymologyFor(term, lemma);
     if(zhW){ detail.zh = detail.zh || zhW; }
-    if(!detail.zh || !detail.phonetic){
+    if(!detail.zh || !detail.phonetic || phoneticBroken(detail.phonetic, term)){
       const ec = findEcdict(term);
-      if(ec){ detail.zh = detail.zh || ec.zh; detail.phonetic = detail.phonetic || ec.phonetic; }
+      if(ec){ detail.zh = detail.zh || ec.zh;
+        if(!detail.phonetic || phoneticBroken(detail.phonetic, term))
+          detail.phonetic = ec.phonetic || detail.phonetic; }
     }
     if(ezW && detail.example && hasCJK(ezW) && ezW !== detail.example) detail.exampleZh = ezW;
   }else{
@@ -1528,6 +1540,10 @@ async function healBadGloss(){
   const lib = loadLib(); let changed = false;
   for(const k of Object.keys(lib)){
     const c = lib[k];
+    if(c && c.detail && c.detail.phonetic && phoneticBroken(c.detail.phonetic, c.term || k)){
+      const ec = findEcdict(c.term || k);
+      if(ec && ec.phonetic){ c.detail.phonetic = ec.phonetic; changed = true; }
+    }
     if(c && c.detail && BAD_ZH.includes(String(c.detail.zh || "").trim())){
       c.detail.zh = "";
       const ec = findEcdict(c.term || k);
@@ -3001,11 +3017,16 @@ async function runOCR(){
     const withLetters = tokens.filter(t => /[A-Za-z]/.test(t.raw));
     const confKept = withLetters.filter(t => t.conf === null || t.conf === undefined || t.conf >= 30);
     tokens = confKept.filter(t => plausibleWord(t.raw) || (typeof t.conf === "number" && t.conf >= 85));
+    /* context sentences were assigned before fragments were dropped, so
+       they carried the garbage ("|g emme"); reassign on the kept tokens */
+    const keptSentences = assignSentences(tokens);
+    tokens.forEach(t => t.sentenceText = keptSentences[t.sentenceIdx] || "");
     const ignored = withLetters.length - tokens.length;
     if(!tokens.length){ status.textContent = "框选区域里没有识别到英文，试着框紧一点、只框英文行、避开屏幕反光。"; return; }
     /* He drew the box because he wants this content: everything starts
        selected, and tapping a word now means "not this one". */
-    tokens.forEach(t => { t.selected = true; });
+    tokens.forEach(t => { const w = cleanTerm(t.raw);
+      t.selected = !(w.length === 1 && w !== "a" && w !== "i"); });
     status.textContent = "识别完成：共 " + tokens.length + " 个词，已全部选中" +
       (ignored ? "，已忽略 " + ignored + " 个碎片" : "") +
       "。点词或划过取消不要的，长按某个词可以改字；同行连选合成一张短语卡。";
@@ -3079,9 +3100,26 @@ function plausibleWord(raw){
   if(w.length === 2) return TWO_LETTER_OK.test(w);
   return true;
 }
+function cleanOcrRaw(raw){
+  let s = String(raw || "").trim();
+  /* Bible verse numbers sit tight against the verse's first word, so OCR
+     glues them into one token ("1Endow", "24My") or misreads the small
+     superscript 1 as a capital I ("IEndow" — his 2026-12-14 photo).
+     Strip the number; strip a leading I/l only when what remains is a
+     dictionary word and the whole token is not ("Island" is safe: its
+     second letter is lowercase). */
+  s = s.replace(/^\d+[.)]?(?=[A-Za-z])/, "");
+  const m = s.match(/^[Il|]([A-Z][a-z]{2,}.*)$/);
+  if(m && typeof WN_DICT !== "undefined"){
+    const rest = m[1].replace(/[^A-Za-z']/g, "").toLowerCase();
+    const whole = s.replace(/[^A-Za-z']/g, "").toLowerCase();
+    if(WN_DICT[rest] && !WN_DICT[whole]) s = m[1];
+  }
+  return s;
+}
 function buildOcrTokens(words){
   const items = words.filter(w => w && w.text && w.bbox).map(w => ({
-    raw: String(w.text).trim(), bbox: w.bbox, selected: false, mark: null, conf: (typeof w.confidence === "number" ? w.confidence : null)
+    raw: cleanOcrRaw(w.text), bbox: w.bbox, selected: false, mark: null, conf: (typeof w.confidence === "number" ? w.confidence : null)
   })).filter(t => t.raw);
   /* Nobody photographs a page perfectly flat: a few degrees of tilt (or
      the curve near a book's spine) makes a word's raw y wander by more
@@ -3332,9 +3370,17 @@ function renderCapGroups(){
     const tr = (st.trans || {})[g.text];
     const zh = (tr === undefined || tr === null) ? '翻译中…'
       : (tr ? escapeHtml(tr) : '（暂无翻译，确认后会再查）');
+    /* 拆开 had no way back (his 2026-12-14 report): the first group of a
+       split run carries 合回, which removes every split break in the run */
+    const lastI = g.indices[g.indices.length - 1];
+    const breakAfter = tokens[lastI + 1] && tokens[lastI + 1].selected &&
+      (tokens[lastI + 1].sentenceIdx || 0) === (tokens[lastI].sentenceIdx || 0) && st.splitSet.has(lastI + 1);
+    const breakBefore = tokens[g.start - 1] && tokens[g.start - 1].selected &&
+      (tokens[g.start - 1].sentenceIdx || 0) === (tokens[g.start].sentenceIdx || 0) && st.splitSet.has(g.start);
     return '<div class="capgrp"><div class="caprow"><span class="w">' + escapeHtml(g.text) + '</span>' +
       '<button class="speakbtn" data-action="speak" data-text="' + escapeHtml(g.text) + '" aria-label="朗读">' + SPEAK_SVG + '</button>' +
       (g.indices.length > 1 ? '<button class="secondary" style="flex:none;padding:8px 14px" data-action="cap-split" data-start="' + g.start + '">拆开</button>' : '') +
+      (breakAfter && !breakBefore ? '<button class="secondary" style="flex:none;padding:8px 14px" data-action="cap-merge" data-start="' + g.start + '">合回</button>' : '') +
       '</div>' +
       '<span class="g">' + zh +
       '<br><span style="color:#8a8a8a;font-size:12.5px">' + (g.indices.length > 1 ? '短语' : '单词') +
@@ -3824,6 +3870,17 @@ document.addEventListener("click", e => {
     if(captureState){
       const g = computeGroups(captureState.tokens, captureState.splitSet).find(x => x.start === +el.dataset.start);
       if(g) g.indices.slice(1).forEach(idx => captureState.splitSet.add(idx));
+      renderCapture();
+    }
+  }
+  else if(a === "cap-merge"){
+    if(captureState){
+      const toks = captureState.tokens;
+      let i = +el.dataset.start;
+      while(toks[i + 1] && toks[i + 1].selected &&
+            (toks[i + 1].sentenceIdx || 0) === (toks[i].sentenceIdx || 0)){
+        captureState.splitSet.delete(i + 1); i++;
+      }
       renderCapture();
     }
   }
