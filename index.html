@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.74 — English Learning</title>
+<title>WordNest V3.6.75 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -398,7 +398,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.74 · 数据存本机</footer>
+<footer>WordNest V3.6.75 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -2740,6 +2740,17 @@ function flipCard(toBack){
   card.classList.add("flip-out");
   setTimeout(render, 170);
 }
+function dupOfTerm(text, term){
+  /* Sentence/phrase cards: the card text IS (almost) the context
+     sentence, so showing that sentence again above/below it is pure
+     duplication (his 2026-12-15 screenshot). True when one normalized
+     string contains the other. Single-word terms never count — there
+     the sentence is the context the word lives in. */
+  if(!/\s/.test(String(term || ""))) return false;
+  const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  const a = norm(text), b = norm(term);
+  return !!a && !!b && (a.includes(b) || b.includes(a));
+}
 function renderCardFront(){
   hideGloss();
   const term = session.current;
@@ -2747,7 +2758,8 @@ function renderCardFront(){
   const lib = loadLib(); const card = lib[term] || {};
   const d = card.detail || findLocal(term) || {};
   closeMode();
-  const sent = frontSentence(cardSentence(d, term));
+  let sent = frontSentence(cardSentence(d, term));
+  if(dupOfTerm(sent, term)) sent = "";
   document.getElementById("session").innerHTML =
     '<div class="card revcard" data-action="flip" style="cursor:pointer">' +
     (sent ? '<div class="sent">' + tappableSentHtml(sent, term) + '</div>' : '') +
@@ -2783,13 +2795,13 @@ function renderCardBack(){
     (d.zh ? '<div class="zh">' + escapeHtml(stripTags(d.zh)) + '</div>' : '') +
     ctxHtml(d) +
     sensesHtml(d) +
-    (d.example ? '<div class="example">' + glossWordSpans(d.example) +
+    ((d.example && !dupOfTerm(d.example, term)) ? '<div class="example">' + glossWordSpans(d.example) +
       ' <button class="speakbtn" data-action="speak" data-text="' + escapeHtml(d.example) + '" aria-label="朗读例句">' + SPEAK_SVG + '</button> ' + rateChipsHtml() +
       '<div class="small exzh" style="margin-top:6px">' + escapeHtml(stripTags(d.exampleZh || "")) + '</div>' + '</div>' : '') +
     ((d.contextWords && d.contextWords.length && !/\s/.test(term)) ? '<div class="example">同批选词：' +
       d.contextWords.map(w => '<span class="tag">' + escapeHtml(w) + '</span>').join(' ') +
       (d.source ? '<div class="small" style="margin-top:6px">来源：' + escapeHtml(d.source) + '</div>' : '') + '</div>'
-    : (d.contextSentence ? '<div class="example">出处原句：' + escapeHtml(d.contextSentence) +
+    : ((d.contextSentence && !dupOfTerm(d.contextSentence, term)) ? '<div class="example">出处原句：' + escapeHtml(d.contextSentence) +
       (d.source ? '<div class="small" style="margin-top:6px">来源：' + escapeHtml(d.source) + '</div>' : '') + '</div>' : '')) +
     (cleanRootText(d.root || "") ? '<div class="meaning" style="margin-top:10px"><b>词根：</b>' + escapeHtml(cleanRootText(d.root)) + '</div>' : '') +
     '</div>' +
