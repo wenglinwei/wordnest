@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.73 — English Learning</title>
+<title>WordNest V3.6.74 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -398,7 +398,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.73 · 数据存本机</footer>
+<footer>WordNest V3.6.74 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -2638,12 +2638,7 @@ function nextCard(){
   session.showing = false;
   renderCardFront();
 }
-function progressHtml(){
-  const pct = session.total ? Math.round(session.done / session.total * 100) : 0;
-  const mix = session.mix ? ' · 到期复习 ' + session.mix.review + ' · 学习中 ' + session.mix.learning + ' · 新词 ' + session.mix.fresh : '';
-  return '<div class="small">进度 ' + session.done + ' / ' + session.total +
-    ' · 剩余 ' + (session.queue.length + 1) + ' 张' + mix + '</div><div class="progress"><i style="width:' + pct + '%"></i></div>';
-}
+/* In-card progress line removed 2026-12-15: it duplicated the top counters (ring + 待背/已背), which stay. */
 function frontSentence(s){
   /* Dictionary examples often carry their Chinese translation in a
      （…）tail — on the front that gives the meaning away before the
@@ -2754,7 +2749,7 @@ function renderCardFront(){
   closeMode();
   const sent = frontSentence(cardSentence(d, term));
   document.getElementById("session").innerHTML =
-    '<div class="card revcard" data-action="flip" style="cursor:pointer">' + progressHtml() +
+    '<div class="card revcard" data-action="flip" style="cursor:pointer">' +
     (sent ? '<div class="sent">' + tappableSentHtml(sent, term) + '</div>' : '') +
     '<div class="fc"><div class="fcword">' + (/\s/.test(term) ? glossWordSpans(term) : escapeHtml(term)) + '</div>' +
     (d.phonetic ? '<div class="phonetic">' + escapeHtml(sanitizePhonetic(d.phonetic)) + '</div>' : '') +
@@ -2781,7 +2776,7 @@ function renderCardBack(){
   const lib = loadLib(); const card = lib[term] || newCard(term);
   const d = card.detail || findLocal(term) || {zh:"", meaning:"（暂无释义，可在查询页用 AI 深挖补充）", example:"", family:[], root:""};
   document.getElementById("session").innerHTML =
-    '<div class="card revcard" data-action="flip-back" style="cursor:pointer">' + progressHtml() +
+    '<div class="card revcard" data-action="flip-back" style="cursor:pointer">' +
     '<div><span class="word" style="font-size:26px">' + (/\s/.test(term) ? glossWordSpans(term) : escapeHtml(term)) + '</span>' + speakBtn(term, d.audio) +
     (d.phonetic ? '<span class="phonetic">' + escapeHtml(sanitizePhonetic(d.phonetic)) + '</span>' : '') + '</div>' +
     (d.pos ? '<div class="pos">' + escapeHtml(d.pos) + '</div>' : '') +
