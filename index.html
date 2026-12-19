@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.76 — English Learning</title>
+<title>WordNest V3.6.77 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -29,7 +29,9 @@ h3.sec{font-size:13px;font-weight:700;margin:0 0 10px}
 #moreMenu button{display:block;width:100%;text-align:left;padding:14px 18px;background:#fff;border:none;border-bottom:1px solid #f0f0f0;font-size:14.5px;cursor:pointer;color:#111;font-weight:400;border-radius:0}
 #moreMenu button:last-child{border-bottom:none}
 #moreMenu button:active{background:#f5f5f5}
-.search{display:flex;gap:8px;background:#f4f4f4;padding:8px;border-radius:999px;align-items:center}
+.search{display:flex;gap:8px;background:#f4f4f4;padding:8px;border-radius:26px;align-items:flex-end}
+#q{flex:1;border:0;outline:0;font-size:16px;min-width:0;padding:8px 10px;background:transparent;color:#111;resize:none;line-height:1.45;max-height:118px;overflow-y:auto;-webkit-user-select:text;user-select:text}
+#qClear{flex:none;width:26px;height:26px;padding:0;margin-bottom:9px;border-radius:50%;background:#ddd;color:#555;font-size:15px;line-height:1;font-weight:400}
 input{flex:1;border:0;outline:0;font-size:16px;min-width:0;padding:8px 10px;background:transparent;color:#111}
 button{border:0;border-radius:999px;padding:12px 18px;font-weight:700;font-size:15px;background:#020202;color:#fff;cursor:pointer}
 button.secondary{background:#f0f0f0;color:#111}
@@ -250,7 +252,8 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 
 <section id="searchTab">
 <div class="search" style="margin-top:6px">
-<input id="q" autocomplete="off" autocapitalize="none" placeholder="输入单词，或粘贴一整段英文点选生词">
+<textarea id="q" rows="1" autocomplete="off" autocapitalize="none" placeholder="输入单词，或粘贴一整段英文点选生词"></textarea>
+<button id="qClear" class="hidden" type="button" title="清空" aria-label="清空输入">×</button>
 <button class="iconbtn" id="micBtn" title="语音输入">🎤</button>
 <button id="searchBtn">查询</button>
 </div>
@@ -398,7 +401,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.76 · 数据存本机</footer>
+<footer>WordNest V3.6.77 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -2458,7 +2461,7 @@ async function search(termArg){
     toast("按英文词查询：" + term);
   }
   const qEl = document.getElementById("q");
-  qEl.value = term; qEl.classList.add("searched");
+  qEl.value = term; qEl.classList.add("searched"); syncQ();
   const ll = document.getElementById("lastLabel"); if(ll) ll.classList.add("hidden");
   noteSearched(term);
   switchTab("search");
@@ -3439,7 +3442,7 @@ function startVoice(){
   recognizer.onresult = e => {
     let txt = "";
     for(const r of e.results) txt += r[0].transcript;
-    document.getElementById("q").value = txt.trim();
+    document.getElementById("q").value = txt.trim(); syncQ();
     if(e.results[e.results.length-1].isFinal){ search(); }
   };
   recognizer.onend = ()=> { btn.classList.remove("recording"); btn.textContent = "🎤"; recognizer = null; };
@@ -4038,15 +4041,29 @@ document.querySelectorAll("#moreMenu button").forEach(b =>
     switchTab(b.dataset.menu);
   }));
 document.getElementById("searchBtn").addEventListener("click", ()=> search());
-document.getElementById("q").addEventListener("keydown", e => { if(e.key === "Enter") search(); });
+document.getElementById("q").addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); search(); } });
+function syncQ(){
+  /* The search box is a growing textarea (2026-12-19): a long sentence
+     wraps and stays fully visible, so the cursor can tap back to the
+     front and text can be selected; the single-line input scrolled the
+     beginning out of reach and offered no way to clear all at once. */
+  const q = document.getElementById("q");
+  q.style.height = "auto";
+  q.style.height = Math.min(q.scrollHeight, 118) + "px";
+  document.getElementById("qClear").classList.toggle("hidden", !q.value);
+}
 function clearSearchedBox(){
   const q = document.getElementById("q");
-  if(q.classList.contains("searched")){ q.value = ""; q.classList.remove("searched"); }
+  if(q.classList.contains("searched")){ q.value = ""; q.classList.remove("searched"); syncQ(); }
 }
+document.getElementById("qClear").addEventListener("click", () => {
+  const q = document.getElementById("q");
+  q.value = ""; q.classList.remove("searched"); hideSuggest(); syncQ(); q.focus();
+});
 document.getElementById("q").addEventListener("focus", ()=>{ clearSearchedBox(); histWanted = true; renderHistory(); });
 document.getElementById("q").addEventListener("click", clearSearchedBox);
 document.getElementById("q").addEventListener("blur", ()=>{ setTimeout(()=>{ histWanted = false; renderHistory(); }, 250); });
-document.getElementById("q").addEventListener("input", e => { e.target.classList.remove("searched"); });
+document.getElementById("q").addEventListener("input", e => { e.target.classList.remove("searched"); syncQ(); });
 document.getElementById("q").addEventListener("input", () => { clearTimeout(sugTimer); sugTimer = setTimeout(renderSuggest, 120); });
 document.getElementById("q").addEventListener("blur", () => setTimeout(hideSuggest, 250));
 document.getElementById("micBtn").addEventListener("click", startVoice);
