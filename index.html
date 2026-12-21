@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.77 — English Learning</title>
+<title>WordNest V3.6.78 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -258,6 +258,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 <button id="searchBtn">查询</button>
 </div>
 <div id="suggestBox" class="hidden"></div>
+<div id="dailySent" class="hidden"></div>
 <div id="searchHistory" class="hidden"><div class="histlbl">最近查询（点一下再看）</div><div class="chips" id="historyChips" style="margin-top:6px"></div></div>
 <div class="lastrow">
 <span id="lastLabel" class="lastlabel hidden">上次查的词</span>
@@ -387,6 +388,14 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 <option value="0.9">90%（推荐）</option>
 <option value="0.95">95%（记得更牢，复习更多）</option>
 </select></div>
+<div class="field" style="margin-top:12px"><label>每日复习上限（今天的目标，欠的不会堆成债）</label>
+<select id="dailyCapSel" style="width:100%;border:1.5px solid #e5e7eb;border-radius:12px;padding:11px 12px;font-size:16px;background:#fff">
+<option value="10">每天 10 张</option>
+<option value="15">每天 15 张</option>
+<option value="20">每天 20 张（推荐）</option>
+<option value="30">每天 30 张</option>
+<option value="0">不限（全部待背都显示）</option>
+</select></div>
 </div>
 <div class="card">
 <h2>关于</h2>
@@ -401,7 +410,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.77 · 数据存本机</footer>
+<footer>WordNest V3.6.78 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -2605,7 +2614,7 @@ function startReview(onlyTerm){
   undoState = null;
   let queue;
   if(onlyTerm){ queue = [onlyTerm]; }
-  else{ queue = capNewCards(Array.from(new Set(reviewQueueTerms(lib))), lib); }
+  else{ queue = sessionQueue(lib); }
   if(!queue.length){
     switchTab("review");
     document.getElementById("session").innerHTML =
@@ -2631,8 +2640,7 @@ function nextCard(){
       '<h2>本轮复习完成</h2>' +
       '<div class="meaning">共复习 ' + total + ' 张 · Again ' + s.again + ' · Hard ' + s.hard +
       ' · Good ' + s.good + ' · Easy ' + s.easy + '</div>' +
-      (remain ? '<div class="meaning" style="margin-top:8px">还有 <b>' + remain +
-        ' 张</b>没复习完（含新词和没记住的），点下方「继续复习」接着来。</div>' : '') +
+      (remain ? '<div class="meaning" style="margin-top:8px">今天的目标已经完成。还想多背，点「继续复习」再来一组；不背也没关系，明天还是今天这个量。</div>' : '') +
       '<div class="actions"><button data-action="start-review">继续复习</button>' +
       '<button class="secondary" data-action="goto-search">去查新词</button>' +
       '</div></div>';
@@ -2874,9 +2882,7 @@ function gradeCurrent(grade){
 /* ================= Home stats & library ================= */
 function refreshAll(){
   const lib = loadLib();
-  const due = dueTerms(lib).length;
-  const learning = learningTerms(lib).length;
-  const total = due + learning;
+  const total = todayRemaining(lib);
   const badge = document.getElementById("dueBadge");
   badge.textContent = total > 99 ? "99+" : total;
   /* On the review tab the top 待背 counter already shows this number;
@@ -2884,6 +2890,7 @@ function refreshAll(){
   const onReview = !!document.querySelector('nav button[data-tab="review"].active');
   badge.classList.toggle("hidden", total === 0 || onReview);
   renderReviewBar();
+  try{ renderDailySent(); }catch(e){}
   try{
     if("setAppBadge" in navigator){
       if(total) navigator.setAppBadge(total).catch(()=>{});
@@ -3524,10 +3531,65 @@ function loadDayStats(){
   return {date: todayStr(), done: 0, mastered: 0, failed: 0};
 }
 function saveDayStats(s){ try{ localStorage.setItem(DAY_KEY, JSON.stringify(s)); }catch(e){} }
+function dailyCap(){
+  const v = parseInt(localStorage.getItem("wordnest_daily_cap") || "20", 10);
+  return isNaN(v) ? 20 : v; /* 0 = unlimited */
+}
+function todayRemaining(lib){
+  /* What the interface shows as 待背: today's finite goal, never the
+     whole backlog. Busy for three days, today still shows one day's
+     worth — absence must not turn into visible debt (2026-12-22). */
+  const pending = dueTerms(lib).length + learningTerms(lib).length;
+  const cap = dailyCap();
+  if(!cap) return pending;
+  return Math.max(0, Math.min(pending, cap - loadDayStats().done));
+}
+function sessionQueue(lib){
+  let queue = capNewCards(Array.from(new Set(reviewQueueTerms(lib))), lib);
+  const cap = dailyCap();
+  if(cap){
+    let limit = cap - loadDayStats().done;
+    if(limit <= 0) limit = cap; /* goal met; voluntary extra round */
+    queue = queue.slice(0, limit);
+  }
+  return queue;
+}
+let dailySentKey = "";
+function renderDailySent(){
+  /* 今日一句: one sentence from the user's own collected material,
+     stable for the day. The daily reason to open that does not wait
+     for a task — content follows whatever they read (devotional
+     captures surface naturally); no theme is branded on the front. */
+  const el = document.getElementById("dailySent"); if(!el) return;
+  const lib = loadLib();
+  const elig = [];
+  Object.keys(lib).sort().forEach(term => {
+    if(/\s/.test(term)) return;
+    const d = lib[term].detail || {};
+    const sent = d.contextSentence || d.example || "";
+    const words = sent.trim().split(/\s+/).filter(Boolean).length;
+    if(sent && words >= 4 && words <= 30 && sent.toLowerCase().includes(term.toLowerCase()))
+      elig.push({term: term, sent: sent, zh: d.contextZh || d.exampleZh || ""});
+  });
+  if(!elig.length){ el.classList.add("hidden"); el.innerHTML = ""; dailySentKey = ""; return; }
+  let h = 0; const ds = todayStr();
+  for(let i = 0; i < ds.length; i++) h = (h * 31 + ds.charCodeAt(i)) >>> 0;
+  const pick = elig[h % elig.length];
+  const key = ds + "|" + pick.term;
+  if(key === dailySentKey && el.innerHTML) return;
+  dailySentKey = key;
+  el.classList.remove("hidden");
+  el.innerHTML = '<div style="margin:18px 2px 0">' +
+    '<div class="small" style="letter-spacing:.14em;color:#8a8a8a">今日一句</div>' +
+    '<div style="font-size:17px;line-height:1.75;margin-top:6px">' + tappableSentHtml(pick.sent, pick.term) +
+    ' <button class="speakbtn" data-action="speak" data-text="' + escapeHtml(pick.sent) + '" aria-label="朗读今日一句">' + SPEAK_SVG + '</button></div>' +
+    (pick.zh ? '<div class="small" style="margin-top:4px">' + escapeHtml(stripTags(pick.zh)) + '</div>' : '') +
+    '</div>';
+}
 function renderReviewBar(){
   const el = document.getElementById("daybar"); if(!el) return;
   const lib = loadLib();
-  const pending = dueTerms(lib).length + learningTerms(lib).length;
+  const pending = todayRemaining(lib);
   const ds = loadDayStats();
   const total = ds.done + pending;
   const pct = total ? Math.round(ds.done / total * 100) : 100;
@@ -3758,7 +3820,7 @@ function switchTab(name){
     const libR = loadLib();
     const q2 = reviewQueueTerms(libR);
     if(q2.length){
-      const qu = capNewCards(Array.from(new Set(q2)), libR);
+      const qu = sessionQueue(libR);
       undoState = null;
       session = {queue: qu.slice(), total: qu.length, done: 0,
         stats: {again:0, hard:0, good:0, easy:0}, current: null, showing: false, requeued: {}};
@@ -4354,6 +4416,10 @@ document.getElementById("exportBtn").addEventListener("click", ()=>{
   const rtEl = document.getElementById("retentionSel");
   if(rtEl){ rtEl.value = String(fsrsRetention());
     rtEl.addEventListener("change", ()=>{ try{ localStorage.setItem("wordnest_retention", rtEl.value); }catch(e){} toast("目标留存率已设为 " + Math.round(fsrsRetention() * 100) + "%"); }); }
+  const dcEl = document.getElementById("dailyCapSel");
+  if(dcEl){ dcEl.value = String(dailyCap());
+    dcEl.addEventListener("change", ()=>{ try{ localStorage.setItem("wordnest_daily_cap", dcEl.value); }catch(e){}
+      toast(dcEl.value === "0" ? "每日上限已取消" : "每日复习上限已设为 " + dcEl.value + " 张"); refreshAll(); }); }
   const asEl = document.getElementById("autoSpeak");
   if(asEl){ asEl.checked = autoSpeakOn();
     asEl.addEventListener("change", ()=>{ try{ localStorage.setItem("wordnest_autospeak", asEl.checked ? "1" : "0"); }catch(e){} }); }
