@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.80 — English Learning</title>
+<title>WordNest V3.6.82 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -415,7 +415,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.80 · 数据存本机</footer>
+<footer>WordNest V3.6.82 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -2803,8 +2803,12 @@ function dupOfTerm(text, term){
 let quizState = null;
 function shortZh(zh){ return stripTags(zh || "").split(/[；;]/)[0].trim().slice(0, 24); }
 function shuffleArr(a){ for(let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
-function quizDistractors(term, wantZh){
-  const lib = loadLib(); const out = []; const seen = new Set([String(term).toLowerCase()]);
+function quizDistractors(term, wantZh, answer){
+  const lib = loadLib(); const out = [];
+  /* exclude the answer itself too: another card can share its exact
+     first gloss, and two identical correct options would grade one
+     of them wrong */
+  const seen = new Set([String(term).toLowerCase(), String(answer || "").toLowerCase()]);
   const pool = shuffleArr(Object.keys(lib).filter(t => t !== term));
   for(const t of pool){
     if(out.length >= 3) break;
@@ -2824,28 +2828,53 @@ function quizDistractors(term, wantZh){
   }
   return out;
 }
+const QUIZ_STOP = new Set(("a an the to of in on at by for with no not be is are was were do does did have has had it its this that as or and but if so up out off over into from").split(" "));
+function phraseCloze(term){
+  /* A phrase asked cold from its Chinese has too many valid answers
+     ("无意冒犯" -> ?). Give the phrase, blank its hardest word — the
+     longest content word — and let the rest anchor the recall
+     (his 2026-12-22 screenshots: give no ____ / ____ to go). */
+  const words = String(term).split(/\s+/);
+  let best = -1, bl = 0;
+  words.forEach((w, i) => { const c = w.replace(/[^A-Za-z'-]/g, "");
+    if(c.length > bl && !QUIZ_STOP.has(c.toLowerCase())){ bl = c.length; best = i; } });
+  if(best < 0 || bl < 3) return null;
+  const target = words[best].replace(/[^A-Za-z'-]/g, "");
+  const html = words.map((w, i) => i === best ? blankHtml(w.length) : glossWordSpans(w)).join(" ");
+  return {html: html, target: target};
+}
 function buildQuiz(term, card, d){
   const zh = shortZh(d.zh);
   if(!zh && !/\s/.test(term)) return null; /* nothing to test against */
   const reps = card.reps || 0;
   const sent = frontSentence(cardSentence(d, term));
-  const cz = sent && !dupOfTerm(sent, term) ? clozeOf(sent, term) : null;
+  let cz = sent && !dupOfTerm(sent, term) ? clozeOf(sent, term) : null;
   const isPhrase = /\s/.test(term);
+  if(isPhrase && !cz) cz = phraseCloze(term);
+  /* Difficulty is a staircase driven by how the card was graded last
+     time (his 2026-12-22 rule): again/hard or brand-new -> choice;
+     good -> cloze typing; only a card he has marked 简单 (easy), or
+     one long settled at good, earns the hardest form, Chinese ->
+     English spelling. A wrong answer drops it back down. */
+  const lg = card.lastGrade || "";
   let type;
-  if(isPhrase) type = reps <= 1 ? "choice-zh" : "cloze";
-  else if(reps <= 1 || (card.state === "learning" && reps <= 2)) type = (cz && reps % 2 === 1) ? "choice-cloze" : "choice-zh";
-  else if(reps <= 4) type = cz ? "cloze" : "produce";
-  else type = (cz && reps % 2 === 0) ? "listen" : "produce";
-  if((type === "cloze" || type === "listen" || type === "choice-cloze") && !cz) type = zh ? "produce" : "choice-zh";
+  if(isPhrase) type = (reps <= 1 || lg === "again" || lg === "hard") ? "choice-zh" : "cloze";
+  else if(reps <= 1 || lg === "again" || lg === "hard" || (card.state === "learning" && reps <= 2))
+    type = (cz && reps % 2 === 1) ? "choice-cloze" : "choice-zh";
+  else if(lg === "easy" || (lg === "good" && (reps >= 6 || (card.intervalDays || 0) >= 21)))
+    type = (cz && reps % 2 === 0 && lg !== "easy") ? "listen" : "produce";
+  else type = cz ? (reps % 2 === 0 ? "listen" : "cloze") : "choice-zh";
+  if((type === "cloze" || type === "listen" || type === "choice-cloze") && !cz) type = "choice-zh";
+  if(type === "produce" && isPhrase) type = cz ? "cloze" : "choice-zh";
   if(type === "produce" && !zh) type = "choice-zh";
   if(type === "choice-zh" && !zh) return null;
   const q = {type: type, term: term, zh: zh, sent: sent, cz: cz, answered: false, grade: null};
   if(type === "choice-zh"){
-    const dis = quizDistractors(term, true);
+    const dis = quizDistractors(term, true, zh);
     if(dis.length < 3) return null;
     q.options = shuffleArr([zh].concat(dis)); q.answer = zh;
   }else if(type === "choice-cloze"){
-    const dis = quizDistractors(term, false);
+    const dis = quizDistractors(term, false, cz.target);
     if(dis.length < 3) return null;
     q.options = shuffleArr([cz.target].concat(dis)); q.answer = cz.target;
   }else q.answer = type === "produce" ? term : cz.target;
@@ -2859,6 +2888,7 @@ function quizPromptHtml(q, d){
       '<div class="hint">选出它的意思</div></div>';
   if(q.type === "choice-cloze" || q.type === "cloze")
     return '<div style="font-size:19px;line-height:1.85">' + q.cz.html + '</div>' +
+      (q.zh ? '<div class="small" style="margin-top:8px">' + escapeHtml(q.zh) + '</div>' : '') +
       '<div class="hint" style="text-align:left;margin-top:10px">' + (q.type === "cloze" ? "把缺的词打出来" : "选出缺的词") + '</div>';
   if(q.type === "listen")
     return '<div style="text-align:center;padding:8px 0 2px">' + speakBtn(q.sent, null) +
@@ -2867,7 +2897,7 @@ function quizPromptHtml(q, d){
   /* produce: Chinese meaning first, sentence as context hint */
   return '<div class="fc"><div style="font-size:26px;font-weight:800;line-height:1.5">' + escapeHtml(q.zh) + '</div>' +
     (q.cz ? '<div style="font-size:16px;line-height:1.8;color:#555;margin-top:12px">' + q.cz.html + '</div>' : '') +
-    '<div class="hint">写出这个英文词</div></div>';
+    '<div class="hint">写出这个英文词 · 首字母 ' + escapeHtml(q.term.charAt(0)) + ' · ' + q.term.replace(/[^A-Za-z]/g, "").length + ' 个字母</div></div>';
 }
 function renderQuizFront(q, d){
   quizState = q;
