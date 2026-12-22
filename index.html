@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.78 — English Learning</title>
+<title>WordNest V3.6.79 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -258,7 +258,6 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 <button id="searchBtn">查询</button>
 </div>
 <div id="suggestBox" class="hidden"></div>
-<div id="dailySent" class="hidden"></div>
 <div id="searchHistory" class="hidden"><div class="histlbl">最近查询（点一下再看）</div><div class="chips" id="historyChips" style="margin-top:6px"></div></div>
 <div class="lastrow">
 <span id="lastLabel" class="lastlabel hidden">上次查的词</span>
@@ -410,7 +409,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.78 · 数据存本机</footer>
+<footer>WordNest V3.6.79 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -595,6 +594,28 @@ async function copyBetaReport(){
   try{ document.execCommand("copy"); toast("报告已复制，去微信粘贴发送就行"); }
   catch(e){ toast("自动复制没成，请长按报告文字手动复制"); }
   ta.remove();
+}
+function cleanCardTerm(s){
+  /* Punctuation glued to a captured/typed sentence ("...thankful,\"")
+     must not become part of the card text (his 2026-12-22 screenshot).
+     Strip leading/trailing punctuation and quotes; internal apostrophes
+     and hyphens stay. */
+  return String(s || "").replace(/\s+/g, " ").trim()
+    .replace(/^[^A-Za-z0-9]+/, "").replace(/[^A-Za-z0-9]+$/, "");
+}
+function healPunctTerms(){
+  const lib = loadLib(); let changed = false;
+  Object.keys(lib).forEach(k => {
+    const clean = cleanCardTerm(k);
+    if(!clean || clean === k) return;
+    const card = lib[k]; delete lib[k]; changed = true;
+    card.term = clean;
+    if(card.detail && card.detail.zh)
+      card.detail.zh = String(card.detail.zh).replace(/[\s,，。．.、;；:：!！?？\"“”'‘’]+$/, "");
+    const cur = lib[clean];
+    if(!cur || (card.reps || 0) > (cur.reps || 0)) lib[clean] = card;
+  });
+  if(changed) saveLib(lib);
 }
 function ensureCard(lib, term){
   if(!lib[term]){ lib[term] = newCard(term); try{ bumpStat(cardSource === "capture" ? "cap" : cardSource === "book" ? "book" : "search"); }catch(e){} }
@@ -2121,7 +2142,7 @@ async function makeBookCards(){
   cardSource = "book";
   plan.forEach(cd => {
     if(cd.type === "text"){
-      const c = ensureCard(lib, cd.text);
+      const c = ensureCard(lib, cleanCardTerm(cd.text) || cd.text);
       const d = Object.assign({}, c.detail || {});
       const zh = bookZhCache.get(cd.text);
       if(zh && !d.zh) d.zh = zh;
@@ -2133,7 +2154,7 @@ async function makeBookCards(){
         const k = bookOcc[i2] && bookOcc[i2].key;
         if(k && bookEntry(k)){ st.seen = st.seen || {}; st.seen[k] = 2; }
       }
-      made.push(cd.text);
+      made.push(cleanCardTerm(cd.text) || cd.text);
       return;
     }
     const w = cd.key;
@@ -2448,7 +2469,7 @@ async function search(termArg){
       if(wordsIn.length <= 12 && splitSentenceRanges(rawInput.trim()).length <= 1){
         /* One typed sentence means "keep this sentence": it becomes a
            single sentence card directly, like a short phrase lookup. */
-        term = rawInput.trim().replace(/\s+/g, " ");
+        term = cleanCardTerm(rawInput);
       }else{
         const toks = buildTextTokens(rawInput.trim()).filter(t => /[A-Za-z]/.test(t.raw));
         if(toks.length >= 4){
@@ -2469,6 +2490,7 @@ async function search(termArg){
     term = norm(en);
     toast("按英文词查询：" + term);
   }
+  term = cleanCardTerm(term) || term;
   const qEl = document.getElementById("q");
   qEl.value = term; qEl.classList.add("searched"); syncQ();
   const ll = document.getElementById("lastLabel"); if(ll) ll.classList.add("hidden");
@@ -2890,7 +2912,6 @@ function refreshAll(){
   const onReview = !!document.querySelector('nav button[data-tab="review"].active');
   badge.classList.toggle("hidden", total === 0 || onReview);
   renderReviewBar();
-  try{ renderDailySent(); }catch(e){}
   try{
     if("setAppBadge" in navigator){
       if(total) navigator.setAppBadge(total).catch(()=>{});
@@ -3092,7 +3113,9 @@ function assignSentences(tokens){
     if(si < 0) si = ranges.length - 1;
     t.sentenceIdx = Math.max(0, si);
   });
-  return ranges.map(r => r.text);
+  return ranges.map(r => r.text
+    .replace(/\s+([,.!?;:%”’")\]])/g, "$1")
+    .replace(/([“‘"(\[])\s+/g, "$1"));
 }
 function computeGroups(tokens, splitSet){
   const groups = []; let cur = null;
@@ -3554,38 +3577,6 @@ function sessionQueue(lib){
   }
   return queue;
 }
-let dailySentKey = "";
-function renderDailySent(){
-  /* 今日一句: one sentence from the user's own collected material,
-     stable for the day. The daily reason to open that does not wait
-     for a task — content follows whatever they read (devotional
-     captures surface naturally); no theme is branded on the front. */
-  const el = document.getElementById("dailySent"); if(!el) return;
-  const lib = loadLib();
-  const elig = [];
-  Object.keys(lib).sort().forEach(term => {
-    if(/\s/.test(term)) return;
-    const d = lib[term].detail || {};
-    const sent = d.contextSentence || d.example || "";
-    const words = sent.trim().split(/\s+/).filter(Boolean).length;
-    if(sent && words >= 4 && words <= 30 && sent.toLowerCase().includes(term.toLowerCase()))
-      elig.push({term: term, sent: sent, zh: d.contextZh || d.exampleZh || ""});
-  });
-  if(!elig.length){ el.classList.add("hidden"); el.innerHTML = ""; dailySentKey = ""; return; }
-  let h = 0; const ds = todayStr();
-  for(let i = 0; i < ds.length; i++) h = (h * 31 + ds.charCodeAt(i)) >>> 0;
-  const pick = elig[h % elig.length];
-  const key = ds + "|" + pick.term;
-  if(key === dailySentKey && el.innerHTML) return;
-  dailySentKey = key;
-  el.classList.remove("hidden");
-  el.innerHTML = '<div style="margin:18px 2px 0">' +
-    '<div class="small" style="letter-spacing:.14em;color:#8a8a8a">今日一句</div>' +
-    '<div style="font-size:17px;line-height:1.75;margin-top:6px">' + tappableSentHtml(pick.sent, pick.term) +
-    ' <button class="speakbtn" data-action="speak" data-text="' + escapeHtml(pick.sent) + '" aria-label="朗读今日一句">' + SPEAK_SVG + '</button></div>' +
-    (pick.zh ? '<div class="small" style="margin-top:4px">' + escapeHtml(stripTags(pick.zh)) + '</div>' : '') +
-    '</div>';
-}
 function renderReviewBar(){
   const el = document.getElementById("daybar"); if(!el) return;
   const lib = loadLib();
@@ -3819,7 +3810,11 @@ function switchTab(name){
   if(name === "review" && !session){
     const libR = loadLib();
     const q2 = reviewQueueTerms(libR);
-    if(q2.length){
+    if(q2.length && dailyCap() && loadDayStats().done >= dailyCap()){
+      document.getElementById("session").innerHTML =
+        '<div class="card empty">今天的目标已经完成 🎉<div class="actions" style="justify-content:center"><button data-action="start-review">再来一组</button><button class="secondary" data-action="goto-search">去查新词</button></div></div>';
+      renderGradeBar();
+    }else if(q2.length){
       const qu = sessionQueue(libR);
       undoState = null;
       session = {queue: qu.slice(), total: qu.length, done: 0,
@@ -4442,8 +4437,13 @@ document.getElementById("exportBtn").addEventListener("click", ()=>{
     if(sp){ sp.style.opacity = "0"; sp.style.pointerEvents = "none";
       setTimeout(()=>{ sp.style.display = "none"; }, 500); }
   }, 650);
+  try{ healPunctTerms(); }catch(e){}
   refreshAll();
   renderHistory();
+  try{
+    const libOpen = loadLib();
+    if(reviewQueueTerms(libOpen).length || loadDayStats().done > 0) switchTab("review");
+  }catch(e){}
   document.addEventListener("pointerdown", function prime(){
     document.removeEventListener("pointerdown", prime);
     try{
