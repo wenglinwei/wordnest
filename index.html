@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.79 — English Learning</title>
+<title>WordNest V3.6.80 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -184,6 +184,12 @@ footer{text-align:center;color:#9a9a9a;font-size:12px;margin-top:25px;line-heigh
 .face{width:40px;height:40px;border-radius:50%;border:1.5px solid #d9d9d9;background:#fff;color:#111;display:flex;align-items:center;justify-content:center;cursor:pointer;padding:0}
 .face.on{background:#111;border-color:#111;color:#fff}
 .blank{display:inline-block;min-width:76px;border-bottom:2.5px solid #111}
+.qopts{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:16px}
+.qopt{padding:14px 10px;border-radius:16px;border:1.5px solid #d9d9d9;background:#fff;font-weight:700;font-size:15px;cursor:pointer;color:#111;line-height:1.45}
+.qopt.right{background:#111;border-color:#111;color:#fff}
+.qopt.wrong{opacity:.35;text-decoration:line-through}
+.qopt:disabled{cursor:default}
+.qmsg{min-height:22px;margin-top:14px;font-size:15px;font-weight:700}
 #pad{width:100%;height:150px;background:#f5f5f5;border-radius:14px;touch-action:none;display:block}
 .cloze-ans{font-weight:700;font-size:17px}
 .daybar{display:flex;align-items:center;gap:18px;padding:6px 0 16px;border-bottom:1px solid #ececec}
@@ -409,7 +415,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.79 · 数据存本机</footer>
+<footer>WordNest V3.6.80 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -2786,6 +2792,139 @@ function dupOfTerm(text, term){
   const a = norm(text), b = norm(term);
   return !!a && !!b && (a.includes(b) || b.includes(a));
 }
+
+/* ================= Quiz review (2026-12-22) =================
+   Self-grading is the peer-review score problem again: it can lie.
+   The front of the card is now a small test matched to maturity —
+   choice for new/weak cards, cloze typing mid-way, Chinese-to-English
+   production (or listen-and-type) for mature ones — and the answer
+   itself grades the card. The grade bar stays below as a manual
+   fallback; 跟读 stays for the speaking line. */
+let quizState = null;
+function shortZh(zh){ return stripTags(zh || "").split(/[；;]/)[0].trim().slice(0, 24); }
+function shuffleArr(a){ for(let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
+function quizDistractors(term, wantZh){
+  const lib = loadLib(); const out = []; const seen = new Set([String(term).toLowerCase()]);
+  const pool = shuffleArr(Object.keys(lib).filter(t => t !== term));
+  for(const t of pool){
+    if(out.length >= 3) break;
+    const d = lib[t].detail || {};
+    const v = wantZh ? shortZh(d.zh) : (/\s/.test(t) ? "" : t);
+    if(!v || seen.has(v.toLowerCase())) continue;
+    seen.add(v.toLowerCase()); out.push(v);
+  }
+  if(out.length < 3 && typeof WN_DICT !== "undefined"){
+    const keys = Object.keys(WN_DICT);
+    for(let n = 0; n < 60 && out.length < 3; n++){
+      const k = keys[Math.floor(Math.random() * keys.length)];
+      const v = wantZh ? shortZh((WN_DICT[k] || [])[2]) : k;
+      if(!v || seen.has(v.toLowerCase())) continue;
+      seen.add(v.toLowerCase()); out.push(v);
+    }
+  }
+  return out;
+}
+function buildQuiz(term, card, d){
+  const zh = shortZh(d.zh);
+  if(!zh && !/\s/.test(term)) return null; /* nothing to test against */
+  const reps = card.reps || 0;
+  const sent = frontSentence(cardSentence(d, term));
+  const cz = sent && !dupOfTerm(sent, term) ? clozeOf(sent, term) : null;
+  const isPhrase = /\s/.test(term);
+  let type;
+  if(isPhrase) type = reps <= 1 ? "choice-zh" : "cloze";
+  else if(reps <= 1 || (card.state === "learning" && reps <= 2)) type = (cz && reps % 2 === 1) ? "choice-cloze" : "choice-zh";
+  else if(reps <= 4) type = cz ? "cloze" : "produce";
+  else type = (cz && reps % 2 === 0) ? "listen" : "produce";
+  if((type === "cloze" || type === "listen" || type === "choice-cloze") && !cz) type = zh ? "produce" : "choice-zh";
+  if(type === "produce" && !zh) type = "choice-zh";
+  if(type === "choice-zh" && !zh) return null;
+  const q = {type: type, term: term, zh: zh, sent: sent, cz: cz, answered: false, grade: null};
+  if(type === "choice-zh"){
+    const dis = quizDistractors(term, true);
+    if(dis.length < 3) return null;
+    q.options = shuffleArr([zh].concat(dis)); q.answer = zh;
+  }else if(type === "choice-cloze"){
+    const dis = quizDistractors(term, false);
+    if(dis.length < 3) return null;
+    q.options = shuffleArr([cz.target].concat(dis)); q.answer = cz.target;
+  }else q.answer = type === "produce" ? term : cz.target;
+  return q;
+}
+function quizPromptHtml(q, d){
+  if(q.type === "choice-zh")
+    return '<div class="fc"><div class="fcword">' + (/\s/.test(q.term) ? glossWordSpans(q.term) : escapeHtml(q.term)) + '</div>' +
+      (d.phonetic && !/\s/.test(q.term) ? '<div class="phonetic">' + escapeHtml(sanitizePhonetic(d.phonetic)) + '</div>' : '') +
+      '<div style="margin-top:12px">' + speakBtn(q.term, d.audio) + '</div>' +
+      '<div class="hint">选出它的意思</div></div>';
+  if(q.type === "choice-cloze" || q.type === "cloze")
+    return '<div style="font-size:19px;line-height:1.85">' + q.cz.html + '</div>' +
+      '<div class="hint" style="text-align:left;margin-top:10px">' + (q.type === "cloze" ? "把缺的词打出来" : "选出缺的词") + '</div>';
+  if(q.type === "listen")
+    return '<div style="text-align:center;padding:8px 0 2px">' + speakBtn(q.sent, null) +
+      '<div class="hint">听这句，把缺的词打出来</div></div>' +
+      '<div style="font-size:19px;line-height:1.85;margin-top:8px">' + q.cz.html + '</div>';
+  /* produce: Chinese meaning first, sentence as context hint */
+  return '<div class="fc"><div style="font-size:26px;font-weight:800;line-height:1.5">' + escapeHtml(q.zh) + '</div>' +
+    (q.cz ? '<div style="font-size:16px;line-height:1.8;color:#555;margin-top:12px">' + q.cz.html + '</div>' : '') +
+    '<div class="hint">写出这个英文词</div></div>';
+}
+function renderQuizFront(q, d){
+  quizState = q;
+  const typing = q.type === "cloze" || q.type === "listen" || q.type === "produce";
+  document.getElementById("session").innerHTML =
+    '<div class="card revcard">' + quizPromptHtml(q, d) +
+    (q.options ? '<div class="qopts">' + q.options.map((o, i) =>
+      '<button class="qopt" data-action="quiz-choice" data-i="' + i + '">' + escapeHtml(o) + '</button>').join("") + '</div>' : '') +
+    (typing ? '<div style="display:flex;gap:8px;margin-top:16px;align-items:center">' +
+      '<input id="quizType" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="打字作答" style="flex:1;min-width:0;border:1.5px solid #111;border-radius:999px;padding:11px 16px;font:inherit;font-size:16px;background:#fff;color:#111">' +
+      '<button class="pillbtn" data-action="quiz-check">核对</button></div>' : '') +
+    '<div class="qmsg" id="quizMsg"></div>' +
+    '<div id="quizNext"></div>' +
+    '<div class="hint" style="cursor:pointer" data-action="quiz-reveal">想不起来 · 看答案</div></div>' +
+    '<div class="modes"><button class="modebtn" data-action="mode-speak">跟读</button></div>';
+  renderGradeBar();
+  const inp = document.getElementById("quizType");
+  if(inp) inp.addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); quizCheck(); } });
+  if(q.type === "listen"){ try{ speak(q.sent); }catch(e){} }
+}
+function quizFinish(correct, revealed){
+  const q = quizState; if(!q || q.answered) return;
+  q.answered = true;
+  const msg = document.getElementById("quizMsg");
+  const lib = loadLib(); const d = (lib[q.term] || {}).detail || {};
+  if(correct){
+    q.grade = q.type === "produce" ? "easy" : "good";
+    if(msg) msg.textContent = "✓ 对了 · " + q.term + (q.zh ? " · " + q.zh : "");
+    try{ speak(q.term, d.audio); }catch(e){}
+    const term = q.term;
+    setTimeout(() => { if(session && session.current === term && quizState === q) gradeCurrent(q.grade); }, 1100);
+  }else{
+    q.grade = revealed ? "hard" : "again";
+    if(msg) msg.textContent = (revealed ? "答案是 " : "✗ 正确答案是 ") + q.answer + (q.zh && q.type !== "choice-zh" ? " · " + q.zh : "");
+    const nx = document.getElementById("quizNext");
+    if(nx) nx.innerHTML = '<button class="pillbtn" data-action="quiz-next" style="width:100%;padding:13px 0">继续</button>';
+  }
+}
+function quizChoice(i){
+  const q = quizState; if(!q || q.answered || !q.options) return;
+  const picked = q.options[i];
+  document.querySelectorAll(".qopt").forEach((b, bi) => {
+    b.disabled = true;
+    if(q.options[bi] === q.answer) b.classList.add("right");
+    else if(bi === i) b.classList.add("wrong");
+  });
+  quizFinish(picked === q.answer, false);
+}
+function quizCheck(){
+  const q = quizState; if(!q || q.answered) return;
+  const inp = document.getElementById("quizType"); if(!inp) return;
+  const typed = inp.value.trim().toLowerCase().replace(/[^a-z' -]/g, "").replace(/\s+/g, " ");
+  if(!typed){ const m = document.getElementById("quizMsg"); if(m) m.textContent = "先打字作答"; return; }
+  const target = String(q.answer).toLowerCase().replace(/[^a-z' -]/g, "").replace(/\s+/g, " ");
+  inp.disabled = true;
+  quizFinish(typed === target, false);
+}
 function renderCardFront(){
   hideGloss();
   const term = session.current;
@@ -2795,6 +2934,9 @@ function renderCardFront(){
   closeMode();
   let sent = frontSentence(cardSentence(d, term));
   if(dupOfTerm(sent, term)) sent = "";
+  const quiz = buildQuiz(term, card, d);
+  if(quiz){ renderQuizFront(quiz, d); return; }
+  quizState = null;
   document.getElementById("session").innerHTML =
     '<div class="card revcard" data-action="flip" style="cursor:pointer">' +
     (sent ? '<div class="sent">' + tappableSentHtml(sent, term) + '</div>' : '') +
@@ -2802,8 +2944,7 @@ function renderCardFront(){
     (d.phonetic ? '<div class="phonetic">' + escapeHtml(sanitizePhonetic(d.phonetic)) + '</div>' : '') +
     '<div style="margin-top:12px">' + speakBtn(sent || term, d.audio) + '</div>' +
     '<div class="hint">点卡片看释义</div></div></div>' +
-    '<div class="modes"><button class="modebtn" data-action="mode-speak">跟读</button>' +
-    '<button class="modebtn" data-action="mode-cloze">挖空拼写</button></div>' +
+    '<div class="modes"><button class="modebtn" data-action="mode-speak">跟读</button></div>' +
     '';
   renderGradeBar();
   try{ prefetchAudio(term, d.audio); }catch(e){}
@@ -3878,6 +4019,14 @@ document.addEventListener("click", e => {
   }
   else if(a === "mode-speak") openMode("speak");
   else if(a === "mode-cloze") openMode("cloze");
+  else if(a === "quiz-choice") quizChoice(+el.dataset.i);
+  else if(a === "quiz-check") quizCheck();
+  else if(a === "quiz-reveal"){ if(quizState && !quizState.answered){
+      document.querySelectorAll(".qopt").forEach((b, bi) => { b.disabled = true;
+        if(quizState.options && quizState.options[bi] === quizState.answer) b.classList.add("right"); });
+      const qi = document.getElementById("quizType"); if(qi) qi.disabled = true;
+      quizFinish(false, true); } }
+  else if(a === "quiz-next"){ if(quizState && quizState.grade) gradeCurrent(quizState.grade); }
   else if(a === "mode-listen"){ if(modeState) speak(modeState.sent, ""); }
   else if(a === "mode-record") toggleRecord();
   else if(a === "mode-play"){
