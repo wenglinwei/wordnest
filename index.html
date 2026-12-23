@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.83 — English Learning</title>
+<title>WordNest V3.6.84 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -190,6 +190,11 @@ footer{text-align:center;color:#9a9a9a;font-size:12px;margin-top:25px;line-heigh
 .qopt.wrong{opacity:.35;text-decoration:line-through}
 .qopt:disabled{cursor:default}
 .qmsg{min-height:22px;margin-top:14px;font-size:15px;font-weight:700}
+.bank{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.bankchip{padding:10px 16px;border-radius:12px;border:1.5px solid #d9d9d9;background:#fff;font-weight:700;font-size:16px;cursor:pointer;color:#111}
+.bankchip.used{opacity:.25;pointer-events:none}
+.placed{min-height:52px;border-bottom:2px solid #ececec;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 0;margin-top:12px}
+.placed .bankchip{background:#111;color:#fff;border-color:#111}
 #pad{width:100%;height:150px;background:#f5f5f5;border-radius:14px;touch-action:none;display:block}
 .cloze-ans{font-weight:700;font-size:17px}
 .daybar{display:flex;align-items:center;gap:18px;padding:6px 0 16px;border-bottom:1px solid #ececec}
@@ -414,7 +419,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.83 · 数据存本机</footer>
+<footer>WordNest V3.6.84 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -2880,12 +2885,24 @@ function buildQuiz(term, card, d){
      one long settled at good, earns the hardest form, Chinese ->
      English spelling. A wrong answer drops it back down. */
   const lg = card.lastGrade || "";
+  /* Sentence building (word bank, Duolingo-style — his 2026-12-23
+     screenshots): tap the words in order to rebuild the phrase or
+     its original sentence from the Chinese. */
+  const buildText = isPhrase ? term : sent;
+  const buildZh = isPhrase ? zh
+    : (sent && sent === d.contextSentence ? stripTags(d.contextZh || "")
+      : sent && sent === d.example ? stripTags(d.exampleZh || "") : "");
+  const buildWords = String(buildText || "").split(/\s+/)
+    .map(w => w.replace(/^[^A-Za-z']+|[^A-Za-z']+$/g, "")).filter(Boolean);
+  const canBuild = buildZh && buildWords.length >= 3 && buildWords.length <= 10;
   let type;
-  if(isPhrase) type = (reps <= 1 || lg === "again" || lg === "hard") ? "choice-zh" : "cloze";
+  if(isPhrase) type = (reps <= 1 || lg === "again" || lg === "hard") ? "choice-zh"
+    : (canBuild && reps % 2 === 0 ? "build" : "cloze");
   else if(reps <= 1 || lg === "again" || lg === "hard" || (card.state === "learning" && reps <= 2))
     type = (cz && reps % 2 === 1) ? "choice-cloze" : "choice-zh";
   else if(lg === "easy" || (lg === "good" && (reps >= 6 || (card.intervalDays || 0) >= 21)))
     type = (cz && reps % 2 === 0 && lg !== "easy") ? "listen" : "produce";
+  else if(canBuild && reps % 3 === 2) type = "build";
   else type = cz ? (reps % 2 === 0 ? "listen" : "cloze") : "choice-zh";
   if((type === "cloze" || type === "listen" || type === "choice-cloze") && !cz) type = "choice-zh";
   if(type === "produce" && isPhrase) type = cz ? "cloze" : "choice-zh";
@@ -2900,6 +2917,13 @@ function buildQuiz(term, card, d){
     const dis = quizDistractors(term, false, cz.target);
     if(dis.length < 3) return null;
     q.options = shuffleArr([cz.target].concat(dis)); q.answer = cz.target;
+  }else if(type === "build"){
+    q.buildZh = buildZh; q.buildWords = buildWords; q.placed = [];
+    const longest = buildWords.slice().sort((a, b) => b.length - a.length)[0];
+    const dis = quizDistractors(term, false, longest)
+      .filter(w => !buildWords.some(b => b.toLowerCase() === w.toLowerCase())).slice(0, 2);
+    q.bank = shuffleArr(buildWords.concat(dis)).map(w => ({w: w, used: false}));
+    q.answer = buildWords.join(" ");
   }else q.answer = type === "produce" ? term : cz.target;
   return q;
 }
@@ -2917,6 +2941,10 @@ function quizPromptHtml(q, d){
     return '<div style="text-align:center;padding:8px 0 2px">' + speakBtn(q.sent, null) +
       '<div class="hint">听这句，把缺的词打出来</div></div>' +
       '<div style="font-size:19px;line-height:1.85;margin-top:8px">' + q.cz.html + '</div>';
+  if(q.type === "build")
+    return '<div style="font-size:21px;font-weight:800;line-height:1.6">' + escapeHtml(q.buildZh) + '</div>' +
+      '<div class="hint" style="text-align:left;margin-top:8px">点下面的词，拼出这句英文</div>' +
+      '<div id="quizBuild"></div>';
   /* produce: Chinese meaning first, sentence as context hint */
   return '<div class="fc"><div style="font-size:26px;font-weight:800;line-height:1.5">' + escapeHtml(q.zh) + '</div>' +
     (q.cz ? '<div style="font-size:16px;line-height:1.8;color:#555;margin-top:12px">' + q.cz.html + '</div>' : '') +
@@ -2940,6 +2968,35 @@ function renderQuizFront(q, d){
   const inp = document.getElementById("quizType");
   if(inp) inp.addEventListener("keydown", e => { if(e.key === "Enter"){ e.preventDefault(); quizCheck(); } });
   if(q.type === "listen"){ try{ speak(q.sent); }catch(e){} }
+  if(q.type === "build") renderBuild();
+}
+function renderBuild(){
+  const q = quizState; const el = document.getElementById("quizBuild");
+  if(!q || !el) return;
+  el.innerHTML =
+    '<div class="placed">' + q.placed.map((bi, pi) =>
+      '<button class="bankchip" data-action="quiz-placed" data-i="' + pi + '">' + escapeHtml(q.bank[bi].w) + '</button>').join("") + '</div>' +
+    '<div class="bank">' + q.bank.map((b, bi) =>
+      '<button class="bankchip' + (b.used ? " used" : "") + '" data-action="quiz-bank" data-i="' + bi + '">' + escapeHtml(b.w) + '</button>').join("") + '</div>' +
+    (q.placed.length === q.buildWords.length && !q.answered
+      ? '<button class="pillbtn" data-action="quiz-build-check" style="width:100%;padding:13px 0;margin-top:16px">核对</button>' : "");
+}
+function quizBank(i){
+  const q = quizState; if(!q || q.answered || !q.bank || q.bank[i].used) return;
+  q.bank[i].used = true; q.placed.push(i); renderBuild();
+}
+function quizPlaced(pi){
+  const q = quizState; if(!q || q.answered || !q.bank) return;
+  const bi = q.placed.splice(pi, 1)[0];
+  if(bi !== undefined) q.bank[bi].used = false;
+  renderBuild();
+}
+function quizBuildCheck(){
+  const q = quizState; if(!q || q.answered || !q.bank) return;
+  const got = q.placed.map(bi => q.bank[bi].w.toLowerCase()).join(" ");
+  const want = q.buildWords.map(w => w.toLowerCase()).join(" ");
+  quizFinish(got === want, false);
+  renderBuild();
 }
 function quizFinish(correct, revealed){
   const q = quizState; if(!q || q.answered) return;
@@ -4076,11 +4133,14 @@ document.addEventListener("click", e => {
   else if(a === "mode-cloze") openMode("cloze");
   else if(a === "quiz-choice") quizChoice(+el.dataset.i);
   else if(a === "quiz-check") quizCheck();
+  else if(a === "quiz-bank") quizBank(+el.dataset.i);
+  else if(a === "quiz-placed") quizPlaced(+el.dataset.i);
+  else if(a === "quiz-build-check") quizBuildCheck();
   else if(a === "quiz-reveal"){ if(quizState && !quizState.answered){
       document.querySelectorAll(".qopt").forEach((b, bi) => { b.disabled = true;
         if(quizState.options && quizState.options[bi] === quizState.answer) b.classList.add("right"); });
       const qi = document.getElementById("quizType"); if(qi) qi.disabled = true;
-      quizFinish(false, true); } }
+      quizFinish(false, true); if(quizState.type === "build") renderBuild(); } }
   else if(a === "quiz-next"){ if(quizState && quizState.grade) gradeCurrent(quizState.grade); }
   else if(a === "mode-listen"){ if(modeState) speak(modeState.sent, ""); }
   else if(a === "mode-record") toggleRecord();
