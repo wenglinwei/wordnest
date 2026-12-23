@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.82 — English Learning</title>
+<title>WordNest V3.6.83 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -260,7 +260,6 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 <div class="search" style="margin-top:6px">
 <textarea id="q" rows="1" autocomplete="off" autocapitalize="none" placeholder="输入单词，或粘贴一整段英文点选生词"></textarea>
 <button id="qClear" class="hidden" type="button" title="清空" aria-label="清空输入">×</button>
-<button class="iconbtn" id="micBtn" title="语音输入">🎤</button>
 <button id="searchBtn">查询</button>
 </div>
 <div id="suggestBox" class="hidden"></div>
@@ -415,7 +414,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.82 · 数据存本机</footer>
+<footer>WordNest V3.6.83 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -2438,7 +2437,8 @@ function suggestFor(q){
     const e = WN_DICT[w];
     const zh = e ? e[2] : ((lib[w] || {}).detail || {}).zh;
     const pos = e ? (SUG_POS[e[1]] || "") : "";
-    return {word: w, pos: pos,
+    const ph = e ? e[0] : ((lib[w] || {}).detail || {}).phonetic;
+    return {word: w, pos: pos, phonetic: ph ? sanitizePhonetic(ph) : "",
       zh: String(zh || "").replace(/[\x0d\x0a]+/g, " ").trim()};
   });
 }
@@ -2454,6 +2454,7 @@ function renderSuggest(){
   box.innerHTML = list.map(s =>
     '<div class="sugrow" data-action="suggest-pick" data-word="' + escapeHtml(s.word) + '">' +
     '<span class="w">' + escapeHtml(s.word) + '</span>' +
+    (s.phonetic ? '<span class="g" style="flex:none">/' + escapeHtml(s.phonetic.replace(/^\/|\/$/g, "")) + '/</span>' : "") +
     '<span class="g">' + (s.pos ? escapeHtml(s.pos) + " " : "") + escapeHtml(s.zh) + '</span></div>').join("");
   box.classList.remove("hidden");
   const hist = document.getElementById("searchHistory");
@@ -2804,29 +2805,35 @@ let quizState = null;
 function shortZh(zh){ return stripTags(zh || "").split(/[；;]/)[0].trim().slice(0, 24); }
 function shuffleArr(a){ for(let i = a.length - 1; i > 0; i--){ const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
 function quizDistractors(term, wantZh, answer){
-  const lib = loadLib(); const out = [];
+  const lib = loadLib(); const cand = [];
   /* exclude the answer itself too: another card can share its exact
      first gloss, and two identical correct options would grade one
      of them wrong */
   const seen = new Set([String(term).toLowerCase(), String(answer || "").toLowerCase()]);
-  const pool = shuffleArr(Object.keys(lib).filter(t => t !== term));
-  for(const t of pool){
-    if(out.length >= 3) break;
+  const aLen = String(answer || "").length;
+  const consider = v => {
+    if(!v || seen.has(v.toLowerCase())) return;
+    seen.add(v.toLowerCase());
+    /* shape score: options should look alike — a six-character answer
+       among one-character options gives itself away (his 2026-12-23
+       screenshot). Length closeness first, a little randomness so
+       the same card does not always draw the same three. */
+    cand.push([Math.abs(v.length - aLen) + Math.random() * 1.5, v]);
+  };
+  Object.keys(lib).forEach(t => {
+    if(t === term) return;
     const d = lib[t].detail || {};
-    const v = wantZh ? shortZh(d.zh) : (/\s/.test(t) ? "" : t);
-    if(!v || seen.has(v.toLowerCase())) continue;
-    seen.add(v.toLowerCase()); out.push(v);
-  }
-  if(out.length < 3 && typeof WN_DICT !== "undefined"){
+    consider(wantZh ? shortZh(d.zh) : (/\s/.test(t) ? "" : t));
+  });
+  if(typeof WN_DICT !== "undefined"){
     const keys = Object.keys(WN_DICT);
-    for(let n = 0; n < 60 && out.length < 3; n++){
+    for(let n = 0; n < 240; n++){
       const k = keys[Math.floor(Math.random() * keys.length)];
-      const v = wantZh ? shortZh((WN_DICT[k] || [])[2]) : k;
-      if(!v || seen.has(v.toLowerCase())) continue;
-      seen.add(v.toLowerCase()); out.push(v);
+      consider(wantZh ? shortZh((WN_DICT[k] || [])[2]) : k);
     }
   }
-  return out;
+  cand.sort((a, b) => a[0] - b[0]);
+  return cand.slice(0, 3).map(c => c[1]);
 }
 const QUIZ_STOP = new Set(("a an the to of in on at by for with no not be is are was were do does did have has had it its this that as or and but if so up out off over into from").split(" "));
 function phraseCloze(term){
@@ -2843,6 +2850,22 @@ function phraseCloze(term){
   const html = words.map((w, i) => i === best ? blankHtml(w.length) : glossWordSpans(w)).join(" ");
   return {html: html, target: target};
 }
+function phraseSentenceCloze(sent, term){
+  /* Same rule inside a sentence: blank only the phrase's hardest
+     word, keep the rest of the phrase (and sentence) as anchors.
+     Blanking the whole phrase would demand typing all of it. */
+  const idx = String(sent).toLowerCase().indexOf(String(term).toLowerCase());
+  if(idx < 0) return null;
+  const words = String(term).split(/\s+/);
+  let best = -1, bl = 0, off = 0, bestOff = 0;
+  words.forEach((w, i) => { const c = w.replace(/[^A-Za-z'-]/g, "");
+    if(c.length > bl && !QUIZ_STOP.has(c.toLowerCase())){ bl = c.length; best = i; bestOff = off; }
+    off += w.length + 1; });
+  if(best < 0 || bl < 3) return null;
+  const w = words[best], start = idx + bestOff;
+  return { html: glossWordSpans(sent.slice(0, start)) + blankHtml(w.length) + glossWordSpans(sent.slice(start + w.length)),
+           target: w.replace(/[^A-Za-z'-]/g, "") };
+}
 function buildQuiz(term, card, d){
   const zh = shortZh(d.zh);
   if(!zh && !/\s/.test(term)) return null; /* nothing to test against */
@@ -2850,7 +2873,7 @@ function buildQuiz(term, card, d){
   const sent = frontSentence(cardSentence(d, term));
   let cz = sent && !dupOfTerm(sent, term) ? clozeOf(sent, term) : null;
   const isPhrase = /\s/.test(term);
-  if(isPhrase && !cz) cz = phraseCloze(term);
+  if(isPhrase) cz = (sent && phraseSentenceCloze(sent, term)) || phraseCloze(term);
   /* Difficulty is a staircase driven by how the card was graded last
      time (his 2026-12-22 rule): again/hard or brand-new -> choice;
      good -> cloze typing; only a card he has marked 简单 (easy), or
@@ -2924,7 +2947,9 @@ function quizFinish(correct, revealed){
   const msg = document.getElementById("quizMsg");
   const lib = loadLib(); const d = (lib[q.term] || {}).detail || {};
   if(correct){
-    q.grade = q.type === "produce" ? "easy" : "good";
+    /* Never auto-mark 简单: only his own tap earns the hardest form
+       next time. Auto-easy would loop produce -> easy -> produce. */
+    q.grade = "good";
     if(msg) msg.textContent = "✓ 对了 · " + q.term + (q.zh ? " · " + q.zh : "");
     try{ speak(q.term, d.audio); }catch(e){}
     const term = q.term;
@@ -4302,7 +4327,6 @@ document.getElementById("q").addEventListener("blur", ()=>{ setTimeout(()=>{ his
 document.getElementById("q").addEventListener("input", e => { e.target.classList.remove("searched"); syncQ(); });
 document.getElementById("q").addEventListener("input", () => { clearTimeout(sugTimer); sugTimer = setTimeout(renderSuggest, 120); });
 document.getElementById("q").addEventListener("blur", () => setTimeout(hideSuggest, 250));
-document.getElementById("micBtn").addEventListener("click", startVoice);
 function showSrcPop(){
   document.getElementById("srcPop").classList.remove("hidden");
   document.getElementById("sheetMask").classList.remove("hidden");
