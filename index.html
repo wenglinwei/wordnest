@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.84 — English Learning</title>
+<title>WordNest V3.6.85 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -189,6 +189,8 @@ footer{text-align:center;color:#9a9a9a;font-size:12px;margin-top:25px;line-heigh
 .qopt.right{background:#111;border-color:#111;color:#fff}
 .qopt.wrong{opacity:.35;text-decoration:line-through}
 .qopt:disabled{cursor:default}
+@keyframes popin{0%{transform:scale(.3);opacity:0}60%{transform:scale(1.25)}100%{transform:scale(1);opacity:1}}
+.popin{animation:popin .7s ease both}
 .qmsg{min-height:22px;margin-top:14px;font-size:15px;font-weight:700}
 .bank{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 .bankchip{padding:10px 16px;border-radius:12px;border:1.5px solid #d9d9d9;background:#fff;font-weight:700;font-size:16px;cursor:pointer;color:#111}
@@ -263,7 +265,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 
 <section id="searchTab">
 <div class="search" style="margin-top:6px">
-<textarea id="q" rows="1" autocomplete="off" autocapitalize="none" placeholder="输入单词，或粘贴一整段英文点选生词"></textarea>
+<textarea id="q" rows="1" lang="en" autocomplete="off" autocapitalize="none" placeholder="输入单词，或粘贴一整段英文点选生词"></textarea>
 <button id="qClear" class="hidden" type="button" title="清空" aria-label="清空输入">×</button>
 <button id="searchBtn">查询</button>
 </div>
@@ -419,7 +421,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.84 · 数据存本机</footer>
+<footer>WordNest V3.6.85 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -2026,9 +2028,15 @@ function syncBookSelUI(){
     if(sw && i >= Math.min(sw.start, sw.cur) && i <= Math.max(sw.start, sw.cur)) on = (sw.mode !== "erase");
     sp.classList.toggle("sel", on);
   });
-  const mb = document.getElementById("bookMakeBtn");
-  if(mb) mb.textContent = "把选中的做成闪卡（" + bookPlan().length + "）";
   renderRangeNotes();
+  const mb = document.getElementById("bookMakeBtn");
+  if(mb){
+    mb.textContent = "把选中的做成闪卡（" + bookPlan().length + "）";
+    /* Inline buttons under each selected stretch already do this;
+       the bottom one only shows when picks have no inline button
+       (word picks from the gloss popup). */
+    mb.parentElement.style.display = document.querySelector(".bkmake") ? "none" : "";
+  }
 }
 function renderRangeNotes(){
   document.querySelectorAll(".bkzh").forEach(n => n.remove());
@@ -2670,7 +2678,7 @@ function nextCard(){
     const s = session ? session.stats : {again:0, hard:0, good:0, easy:0};
     const total = session ? session.total : 0;
     const remain = reviewQueueTerms(loadLib()).length;
-    el.innerHTML = '<div class="card fc"><div style="font-size:44px">🎉</div>' +
+    el.innerHTML = '<div class="card fc"><div class="popin" style="font-size:64px">🎉</div>' +
       '<h2>本轮复习完成</h2>' +
       '<div class="meaning">共复习 ' + total + ' 张 · Again ' + s.again + ' · Hard ' + s.hard +
       ' · Good ' + s.good + ' · Easy ' + s.easy + '</div>' +
@@ -2678,7 +2686,7 @@ function nextCard(){
       '<div class="actions"><button data-action="start-review">继续复习</button>' +
       '<button class="secondary" data-action="goto-search">去查新词</button>' +
       '</div></div>';
-    session = null; renderGradeBar(); refreshAll(); return;
+    session = null; renderGradeBar(); refreshAll(); try{ celebrate(true); }catch(e){} return;
   }
   session.current = session.queue.shift();
   session.showing = false;
@@ -2871,6 +2879,40 @@ function phraseSentenceCloze(sent, term){
   return { html: glossWordSpans(sent.slice(0, start)) + blankHtml(w.length) + glossWordSpans(sent.slice(start + w.length)),
            target: w.replace(/[^A-Za-z'-]/g, "") };
 }
+function phraseZhDistractors(zh){
+  /* Near-miss options (his 2026-12-24): keep most of the answer and
+     swap one part — 短暂的离题 -> 短暂的痛苦 / 死亡的离题 — so the
+     options are related but not the same, and picking needs the
+     key word, not elimination. */
+  const out = []; const seen = new Set([zh]);
+  const m = zh.match(/^(.{1,6}?[的地之])(.{1,6})$/);
+  if(!m) return out;
+  const head = m[1], tail = m[2];
+  const heads = [], tails = [];
+  const harvest = g => {
+    const mm = String(g || "").match(/^(.{1,6}?[的地之])(.{1,6})$/);
+    if(!mm) return;
+    if(mm[1] !== head) heads.push(mm[1]);
+    if(mm[2] !== tail) tails.push(mm[2]);
+  };
+  const lib = loadLib();
+  Object.keys(lib).forEach(t => harvest(shortZh((lib[t].detail || {}).zh)));
+  if(typeof WN_DICT !== "undefined"){
+    const keys = Object.keys(WN_DICT);
+    for(let n = 0; n < 400; n++) harvest(shortZh((WN_DICT[keys[Math.floor(Math.random() * keys.length)]] || [])[2]));
+  }
+  const pick = (arr, wantLen) => {
+    const c = arr.filter(x => Math.abs(x.length - wantLen) <= 1);
+    return c.length ? c[Math.floor(Math.random() * c.length)] : null;
+  };
+  for(let n = 0; n < 12 && out.length < 3; n++){
+    let v = null;
+    if(n % 2 === 0){ const t2 = pick(tails, tail.length); if(t2) v = head + t2; }
+    else { const h2 = pick(heads, head.length); if(h2) v = h2 + tail; }
+    if(v && !seen.has(v)){ seen.add(v); out.push(v); }
+  }
+  return out;
+}
 function buildQuiz(term, card, d){
   const zh = shortZh(d.zh);
   if(!zh && !/\s/.test(term)) return null; /* nothing to test against */
@@ -2910,7 +2952,9 @@ function buildQuiz(term, card, d){
   if(type === "choice-zh" && !zh) return null;
   const q = {type: type, term: term, zh: zh, sent: sent, cz: cz, answered: false, grade: null};
   if(type === "choice-zh"){
-    const dis = quizDistractors(term, true, zh);
+    let dis = /\s/.test(term) ? phraseZhDistractors(zh) : [];
+    if(dis.length < 3)
+      dis = dis.concat(quizDistractors(term, true, zh).filter(x => !dis.includes(x))).slice(0, 3);
     if(dis.length < 3) return null;
     q.options = shuffleArr([zh].concat(dis)); q.answer = zh;
   }else if(type === "choice-cloze"){
@@ -3010,7 +3054,10 @@ function quizFinish(correct, revealed){
     if(msg) msg.textContent = "✓ 对了 · " + q.term + (q.zh ? " · " + q.zh : "");
     try{ speak(q.term, d.audio); }catch(e){}
     const term = q.term;
-    setTimeout(() => { if(session && session.current === term && quizState === q) gradeCurrent(q.grade); }, 1100);
+    /* Let the term finish being read aloud before the next card
+       (his 2026-12-24: phrases were cut off mid-reading). */
+    const waitMs = Math.min(4200, 900 + term.split(/\s+/).length * 650);
+    setTimeout(() => { if(session && session.current === term && quizState === q) gradeCurrent(q.grade); }, waitMs);
   }else{
     q.grade = revealed ? "hard" : "again";
     if(msg) msg.textContent = (revealed ? "答案是 " : "✗ 正确答案是 ") + q.answer + (q.zh && q.type !== "choice-zh" ? " · " + q.zh : "");
@@ -3098,7 +3145,7 @@ function renderCardBack(){
   if(d.example && !d.exampleZh) enrichExampleZh(term);
   renderGradeBar();
 }
-function celebrate(){
+function celebrate(big){
   try{
     const cv = document.createElement("canvas"); cv.className = "fxcanvas";
     document.body.appendChild(cv);
@@ -3106,11 +3153,12 @@ function celebrate(){
     if(!ctx){ cv.remove(); return; }
     cv.width = window.innerWidth; cv.height = window.innerHeight;
     const cx = cv.width / 2, cy = cv.height * 0.42, ps = [];
-    for(let i = 0; i < 80; i++){
+    for(let i = 0; i < (big ? 220 : 80); i++){
       const a = Math.random() * Math.PI * 2, sp = 2.4 + Math.random() * 6;
       ps.push({x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 2.4,
-        life: 1, decay: 0.010 + Math.random() * 0.013, r: 1.8 + Math.random() * 2.8,
-        dark: Math.random() < 0.45});
+        life: 1, decay: (big ? 0.006 : 0.010) + Math.random() * 0.013, r: 1.8 + Math.random() * (big ? 4.2 : 2.8),
+        dark: Math.random() < 0.45, gold: big && Math.random() < 0.3,
+        rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.3});
     }
     const t0 = performance.now();
     const frame = now => {
@@ -3120,11 +3168,13 @@ function celebrate(){
         if(p.life <= 0) return; alive = true;
         p.x += p.vx; p.y += p.vy; p.vy += 0.085; p.vx *= 0.99; p.life -= p.decay;
         ctx.globalAlpha = Math.max(0, p.life);
-        ctx.fillStyle = p.dark ? "#111" : "#a3a3a3";
-        ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill();
+        ctx.fillStyle = p.gold ? "#d4a017" : (p.dark ? "#111" : "#a3a3a3");
+        if(big){ p.rot += p.vr; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
+          ctx.fillRect(-p.r, -p.r * 0.45, p.r * 2, p.r * 0.9); ctx.restore(); }
+        else { ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); }
       });
       ctx.globalAlpha = 1;
-      if(alive && now - t0 < 2400) requestAnimationFrame(frame); else cv.remove();
+      if(alive && now - t0 < (big ? 4200 : 2400)) requestAnimationFrame(frame); else cv.remove();
     };
     requestAnimationFrame(frame);
   }catch(e){}
