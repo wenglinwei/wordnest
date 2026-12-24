@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.88 — English Learning</title>
+<title>WordNest V3.6.89 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -195,7 +195,8 @@ footer{text-align:center;color:#9a9a9a;font-size:12px;margin-top:25px;line-heigh
 .bank{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
 .bankchip{padding:10px 16px;border-radius:12px;border:1.5px solid #d9d9d9;background:#fff;font-weight:700;font-size:16px;cursor:pointer;color:#111}
 .bankchip.used{opacity:.25;pointer-events:none}
-.placed{min-height:52px;border-bottom:2px solid #ececec;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:6px 0;margin-top:12px}
+.placed{min-height:52px;display:flex;flex-wrap:wrap;gap:10px 14px;align-items:flex-end;padding:6px 0;margin-top:12px}
+.slot{display:inline-block;min-width:56px;height:40px;border-bottom:2.5px solid #c9c9cf}
 .placed .bankchip{background:#111;color:#fff;border-color:#111}
 #pad{width:100%;height:150px;background:#f5f5f5;border-radius:14px;touch-action:none;display:block}
 .cloze-ans{font-weight:700;font-size:17px}
@@ -421,7 +422,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.88 · 数据存本机</footer>
+<footer>WordNest V3.6.89 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -614,6 +615,26 @@ function cleanCardTerm(s){
      and hyphens stay. */
   return String(s || "").replace(/\s+/g, " ").trim()
     .replace(/^[^A-Za-z0-9]+/, "").replace(/[^A-Za-z0-9]+$/, "");
+}
+async function healPhraseZh(){
+  /* Phrase cards saved before AI translation carry free-translator
+     Chinese (pattern -> 图案). Recheck a few per open with AI in
+     context and store the corrected gloss. */
+  const s = aiSettings(); if(!s.key) return;
+  const lib = loadLib(); let changed = false, n = 0;
+  for(const term of Object.keys(lib)){
+    if(n >= 3) break;
+    const d = lib[term].detail || {};
+    if(!/\s/.test(term) || !d.zh || d.zhAi) continue;
+    n++;
+    const ctx = d.ctxSentence || d.example || term;
+    const raw = await aiRaw("Translate ONLY the selected English part into natural Chinese, as it means in its sentence. Reply with the Chinese translation only.\nSentence: " + ctx + "\nSelected part: " + term, 0.2, 20000);
+    if(raw && raw.trim()){
+      d.zh = raw.trim().replace(/^["「『]|["」』]$/g, "");
+      d.zhAi = 1; lib[term].detail = d; changed = true;
+    }
+  }
+  if(changed) saveLib(lib);
 }
 function healPunctTerms(){
   const lib = loadLib(); let changed = false;
@@ -2970,7 +2991,7 @@ function buildQuiz(term, card, d){
       : sent && sent === d.example ? stripTags(d.exampleZh || "") : "");
   const buildWords = String(buildText || "").split(/\s+/)
     .map(w => w.replace(/^[^A-Za-z']+|[^A-Za-z']+$/g, "")).filter(Boolean);
-  const canBuild = buildZh && buildWords.length >= 3 && buildWords.length <= 10;
+  const canBuild = buildZh && buildWords.length >= 3 && buildWords.length <= 8;
   let type;
   if(isPhrase) type = (reps <= 1 || lg === "again" || lg === "hard") ? "choice-zh"
     : (canBuild && reps % 2 === 0 ? "build" : "cloze");
@@ -3052,8 +3073,9 @@ function renderBuild(){
   const q = quizState; const el = document.getElementById("quizBuild");
   if(!q || !el) return;
   el.innerHTML =
-    '<div class="placed">' + q.placed.map((bi, pi) =>
-      '<button class="bankchip" data-action="quiz-placed" data-i="' + pi + '">' + escapeHtml(q.bank[bi].w) + '</button>').join("") + '</div>' +
+    '<div class="placed">' + q.buildWords.map((w2, pi) => pi < q.placed.length
+      ? '<button class="bankchip" data-action="quiz-placed" data-i="' + pi + '">' + escapeHtml(q.bank[q.placed[pi]].w) + '</button>'
+      : '<span class="slot"></span>').join("") + '</div>' +
     '<div class="bank">' + q.bank.map((b, bi) =>
       '<button class="bankchip' + (b.used ? " used" : "") + '" data-action="quiz-bank" data-i="' + bi + '">' + escapeHtml(b.w) + '</button>').join("") + '</div>' +
     (q.placed.length === q.buildWords.length && !q.answered
@@ -3085,7 +3107,8 @@ function quizFinish(correct, revealed){
     /* Never auto-mark 简单: only his own tap earns the hardest form
        next time. Auto-easy would loop produce -> easy -> produce. */
     q.grade = "good";
-    if(msg) msg.textContent = "✓ 对了 · " + q.term + (q.zh ? " · " + q.zh : "");
+    if(msg){ msg.textContent = "✓ 对了 · " + q.term + (q.zh ? " · " + q.zh : ""); msg.classList.add("popin"); }
+    try{ celebrate(); }catch(e){}
     try{ speak(q.term, d.audio); }catch(e){}
     const term = q.term;
     /* Let the term finish being read aloud before the next card
@@ -3975,9 +3998,22 @@ function checkClozeType(){
   }
 }
 function blankHtml(n){ return '<span class="blank" data-action="cloze-focus" style="min-width:' + Math.max(4, n || 8) + 'ch">&nbsp;</span>'; }
+function findWordIdx(low, t){
+  /* Whole-word match only: term "he" must not blank the inside of
+     "The" (his 2026-12-25 screenshot). */
+  let from = 0;
+  while(true){
+    const i = low.indexOf(t, from);
+    if(i < 0) return -1;
+    const before = i === 0 ? "" : low[i - 1];
+    const after = low[i + t.length] || "";
+    if(!/[a-z']/.test(before) && !/[a-z']/.test(after)) return i;
+    from = i + 1;
+  }
+}
 function clozeOf(sent, term){
   const low = sent.toLowerCase(), t = String(term).toLowerCase();
-  let idx = low.indexOf(t), len = String(term).length;
+  let idx = findWordIdx(low, t), len = String(term).length;
   if(idx === 0 && len >= sent.trim().length){
     /* the "sentence" IS the card text (phrase card): blank only its longest word */
     const words = sent.split(/\s+/);
@@ -3993,11 +4029,24 @@ function clozeOf(sent, term){
   }
   if(idx < 0 && /\s/.test(term)){
     const head = term.split(/\s+/)[0];
-    idx = low.indexOf(head.toLowerCase()); len = head.length;
+    idx = findWordIdx(low, head.toLowerCase()); len = head.length;
   }
   if(idx < 0 && !/\s/.test(term)){
     const stem = term.replace(/(ing|ed|es|s)$/, "");
-    if(stem.length >= 3){ idx = low.indexOf(stem.toLowerCase()); len = stem.length; }
+    if(stem.length >= 3){
+      /* stem may be a prefix of the inflected form: match at a word
+         start and blank the whole word */
+      let from = 0;
+      while(idx < 0){
+        const i = low.indexOf(stem.toLowerCase(), from);
+        if(i < 0) break;
+        if(i === 0 || !/[a-z']/.test(low[i - 1])){
+          let end = i + stem.length;
+          while(end < low.length && /[a-z']/.test(low[end])) end++;
+          idx = i; len = end - i;
+        } else from = i + 1;
+      }
+    }
   }
   if(idx < 0) return null;
   return { html: glossWordSpans(sent.slice(0, idx)) + blankHtml(len) + glossWordSpans(sent.slice(idx + len)),
@@ -4785,6 +4834,7 @@ document.getElementById("exportBtn").addEventListener("click", ()=>{
       setTimeout(()=>{ sp.style.display = "none"; }, 500); }
   }, 650);
   try{ healPunctTerms(); }catch(e){}
+  try{ healPhraseZh(); }catch(e){}
   refreshAll();
   renderHistory();
   try{
