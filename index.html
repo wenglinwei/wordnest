@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.85 — English Learning</title>
+<title>WordNest V3.6.86 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -421,7 +421,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.85 · 数据存本机</footer>
+<footer>WordNest V3.6.86 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -2885,27 +2885,38 @@ function phraseZhDistractors(zh){
      options are related but not the same, and picking needs the
      key word, not elimination. */
   const out = []; const seen = new Set([zh]);
-  const m = zh.match(/^(.{1,6}?[的地之])(.{1,6})$/);
+  /* Only clean X的Y answers, and only clean harvested parts: raw
+     ECDICT glosses carry commas, parentheses and one-character
+     fragments （短暂的，歪的 / 自由的)吊桥）, and a garbled option
+     gives the natural-looking answer away by elimination — the
+     opposite of related-but-wrong (audit 2026-12-24). */
+  const m = zh.match(/^([\u4e00-\u9fff]{1,4}[的地之])([\u4e00-\u9fff]{2,4})$/);
   if(!m) return out;
   const head = m[1], tail = m[2];
   const heads = [], tails = [];
   const harvest = g => {
-    const mm = String(g || "").match(/^(.{1,6}?[的地之])(.{1,6})$/);
-    if(!mm) return;
-    if(mm[1] !== head) heads.push(mm[1]);
-    if(mm[2] !== tail) tails.push(mm[2]);
+    String(g || "").split(/[，,、；;]/).forEach(seg => {
+      const mm = seg.trim().match(/^([\u4e00-\u9fff]{1,4}[的地之])([\u4e00-\u9fff]{2,4})$/);
+      if(!mm) return;
+      if(mm[1] !== head) heads.push(mm[1]);
+      if(mm[2] !== tail && !/[的地之]$/.test(mm[2])) tails.push(mm[2]);
+    });
   };
   const lib = loadLib();
-  Object.keys(lib).forEach(t => harvest(shortZh((lib[t].detail || {}).zh)));
+  Object.keys(lib).forEach(t => {
+    const g = shortZh((lib[t].detail || {}).zh);
+    seen.add(g); /* never offer another card's exact meaning */
+    harvest(g);
+  });
   if(typeof WN_DICT !== "undefined"){
     const keys = Object.keys(WN_DICT);
-    for(let n = 0; n < 400; n++) harvest(shortZh((WN_DICT[keys[Math.floor(Math.random() * keys.length)]] || [])[2]));
+    for(let n = 0; n < 800; n++) harvest(shortZh((WN_DICT[keys[Math.floor(Math.random() * keys.length)]] || [])[2]));
   }
   const pick = (arr, wantLen) => {
     const c = arr.filter(x => Math.abs(x.length - wantLen) <= 1);
     return c.length ? c[Math.floor(Math.random() * c.length)] : null;
   };
-  for(let n = 0; n < 12 && out.length < 3; n++){
+  for(let n = 0; n < 20 && out.length < 3; n++){
     let v = null;
     if(n % 2 === 0){ const t2 = pick(tails, tail.length); if(t2) v = head + t2; }
     else { const h2 = pick(heads, head.length); if(h2) v = h2 + tail; }
