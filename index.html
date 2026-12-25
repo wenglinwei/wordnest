@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.90 — English Learning</title>
+<title>WordNest V3.6.91 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -422,7 +422,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.90 · 数据存本机</footer>
+<footer>WordNest V3.6.91 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -628,7 +628,7 @@ async function healPhraseZh(){
     if(!/\s/.test(term) || !d.zh || d.zhAi) continue;
     n++;
     const ctx = d.ctxSentence || d.example || term;
-    const raw = await aiRaw("Translate ONLY the selected English part into natural Chinese, as it means in its sentence. Reply with the Chinese translation only.\nSentence: " + ctx + "\nSelected part: " + term, 0.2, 20000);
+    const raw = await aiRaw("Translate ONLY the selected English part into natural, idiomatic Chinese, as it means in its sentence. Translate the sense, not word by word: metaphors and idioms must become natural Chinese (e.g. 'trapped in the old account' is about keeping a ledger of past wrongs, not a bank account). Reply with the Chinese translation only.\nSentence: " + ctx + "\nSelected part: " + term, 0.2, 20000);
     if(raw && raw.trim()){
       d.zh = raw.trim().replace(/^["「『]|["」』]$/g, "");
       d.zhAi = 1; lib[term].detail = d; changed = true;
@@ -1790,7 +1790,8 @@ function storySentenceFor(story, w){
 function storyHtml(story, targets){
   const tset = targets || [];
   bookOcc = []; bookSents = []; bookChunks = [];
-  return String(story || "").split(/\n+/).filter(p => p.trim()).map(p => {
+  return String(story || "").replace(/\s+'(s|re|ve|ll|d|m)\b/g, "'$1").replace(/\s+n't\b/g, "n't")
+    .split(/\n+/).filter(p => p.trim()).map(p => {
     const chunks = p.match(/[^.!?]+(?:[.!?]+["']?|$)/g) || [p];
     const inner = chunks.map(chunk => {
       const sentIdx = bookSents.length;
@@ -1862,7 +1863,7 @@ async function bookZhFetch(text){
   const s = aiSettings();
   if(s.key){
     const ctx = (bookSents || []).find(x => x.includes(text.replace(/\s+/g, " ").trim().slice(0, 24))) || "";
-    const raw = await aiRaw("Translate ONLY the selected English part into natural Chinese, as it means in its sentence. Reply with the Chinese translation only, no quotes, no explanation.\nSentence: " + (ctx || text) + "\nSelected part: " + text, 0.2, 20000);
+    const raw = await aiRaw("Translate ONLY the selected English part into natural, idiomatic Chinese, as it means in its sentence. Translate the sense, not word by word: metaphors and idioms must become natural Chinese (e.g. 'trapped in the old account' is about keeping a ledger of past wrongs, not a bank account). Reply with the Chinese translation only, no quotes, no explanation.\nSentence: " + (ctx || text) + "\nSelected part: " + text, 0.2, 20000);
     if(raw) zh = raw.trim().replace(/^["「『]|["」』]$/g, "");
   }
   if(!zh){ try{ zh = await translateText(text, "en", "zh-CN"); }catch(e){} }
@@ -2090,6 +2091,7 @@ function syncBookSelUI(){
 }
 function renderRangeNotes(){
   document.querySelectorAll(".bkzh").forEach(n => n.remove());
+  const oldBox = document.getElementById("bookNotes"); if(oldBox) oldBox.remove();
   bookRanges.forEach(r => {
     const sp = document.querySelector('[data-occ="' + r.to + '"]');
     if(!sp) return;
@@ -2112,7 +2114,15 @@ function renderRangeNotes(){
       note.appendChild(document.createElement("br"));
       note.appendChild(btn);
     }
-    sp.after(note);
+    /* Notes collect BELOW the story: inserting inline pushed lines
+       down mid-selection and he lost his place (2026-12-25). */
+    let box = document.getElementById("bookNotes");
+    if(!box){
+      box = document.createElement("div"); box.id = "bookNotes";
+      const st = document.querySelector(".storytext");
+      if(st) st.after(box);
+    }
+    if(box) box.appendChild(note);
   });
 }
 let bookSwipe = null, bookDownOcc = null, bookDownX = 0, bookDownY = 0, bookDownPicked = false;
@@ -2876,6 +2886,7 @@ function quizDistractors(term, wantZh, answer){
   const aLen = String(answer || "").length;
   const consider = v => {
     if(!v || seen.has(v.toLowerCase())) return;
+    if(/[A-Za-z]{2,}/.test(v)) return; /* ECDICT junk like 到sapped */
     seen.add(v.toLowerCase());
     /* shape score: options should look alike — a six-character answer
        among one-character options gives itself away (his 2026-12-23
@@ -2975,7 +2986,7 @@ function phraseZhDistractors(zh){
   return out;
 }
 function buildQuiz(term, card, d){
-  const zh = shortZh(d.zh);
+  const zh = shortZh(d.ctxZh || d.zh);
   if(!zh && !/\s/.test(term)) return null; /* nothing to test against */
   const reps = card.reps || 0;
   const sent = frontSentence(cardSentence(d, term));
@@ -4840,7 +4851,7 @@ document.getElementById("exportBtn").addEventListener("click", ()=>{
       setTimeout(()=>{ sp.style.display = "none"; }, 500); }
   }, 650);
   try{ healPunctTerms(); }catch(e){}
-  try{ healPhraseZh(); }catch(e){}
+  setTimeout(() => { try{ healPhraseZh(); }catch(e){} }, 4000);
   refreshAll();
   renderHistory();
   try{
