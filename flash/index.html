@@ -21,6 +21,8 @@ button:disabled{background:#bbb}
 <h1>枕边降噪 · 双麦录音程序</h1>
 <p>板子用数据线插在这台电脑上，然后点下面按钮。浏览器会弹出选端口的窗口，选名字里带 <b>usbmodem</b> 的那个，再点「连接」。之后什么都不用按，等进度走完。</p>
 <button id="go">连接板子并烧录</button>
+<button id="mon" style="background:#fff;color:#111;border:2px solid #111;margin-left:10px">检测接线（看板子说话）</button>
+<p>检测方法：板子插着电脑、SD 卡插好，点「检测接线」，选 usbmodem 端口连接，然后按一下板上的 <b>RST</b> 键让它重启，黑框里会显示它卡在哪一步。</p>
 <div id="bar"><div id="fill"></div></div>
 <div id="log">准备好了。</div>
 </main>
@@ -55,6 +57,23 @@ btn.onclick=async()=>{
     log("把上面几行截图发我。常见原因：选错端口、线只能充电、板子没插紧。");
     btn.disabled=false;
   }
+};
+
+document.getElementById('mon').onclick=async()=>{
+  logEl.textContent="";
+  try{
+    const port=await navigator.serial.requestPort();
+    await port.open({baudRate:115200});
+    log("已连接。现在按一下板上的 RST 键，看下面显示什么。");
+    const reader=port.readable.getReader();
+    const dec=new TextDecoder();
+    while(true){
+      const {value,done}=await reader.read();
+      if(done)break;
+      logEl.textContent+=dec.decode(value);
+      logEl.scrollTop=logEl.scrollHeight;
+    }
+  }catch(e){log("检测窗口出错："+(e&&e.message?e.message:e));}
 };
 </script>
 </body>
