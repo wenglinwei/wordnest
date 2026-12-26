@@ -77,7 +77,7 @@ document.getElementById('mon').onclick=async()=>{
         logEl.scrollTop=logEl.scrollHeight;
       }
       reader.releaseLock();
-    }catch(e){}
+    }catch(e){ log('[连接断开，正在重连… '+(e&&e.message?e.message:e)+']'); }
     try{ await port.close(); }catch(e){}
     await new Promise(r=>setTimeout(r,800));
     const ports=await navigator.serial.getPorts();
