@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>枕边降噪录音程序 · 烧录</title>
+<style>
+body{font-family:-apple-system,"PingFang SC",sans-serif;background:#f5f5f5;color:#111;margin:0;padding:24px}
+main{max-width:640px;margin:0 auto;background:#fff;border-radius:16px;padding:28px}
+h1{font-size:22px;margin:0 0 8px}
+p{color:#555;line-height:1.6}
+button{background:#111;color:#fff;border:0;border-radius:999px;padding:14px 28px;font-size:17px;cursor:pointer}
+button:disabled{background:#bbb}
+#log{background:#111;color:#7ee787;border-radius:12px;padding:16px;height:260px;overflow:auto;white-space:pre-wrap;font-family:ui-monospace,monospace;font-size:13px;margin-top:18px}
+#bar{height:8px;background:#eee;border-radius:99px;margin-top:14px;overflow:hidden}
+#fill{height:100%;width:0;background:#111;transition:width .2s}
+</style>
+</head>
+<body>
+<main>
+<h1>枕边降噪 · 双麦录音程序</h1>
+<p>板子用数据线插在这台电脑上，然后点下面按钮。浏览器会弹出选端口的窗口，选名字里带 <b>usbmodem</b> 的那个，再点「连接」。之后什么都不用按，等进度走完。</p>
+<button id="go">连接板子并烧录</button>
+<div id="bar"><div id="fill"></div></div>
+<div id="log">准备好了。</div>
+</main>
+<script type="module">
+import { ESPLoader, Transport } from "https://unpkg.com/esptool-js@0.5.7/bundle.js";
+const logEl=document.getElementById('log'), fill=document.getElementById('fill'), btn=document.getElementById('go');
+const log=s=>{logEl.textContent+=s+"\n";logEl.scrollTop=logEl.scrollHeight;};
+const terminal={clean(){},writeLine(d){log(d)},write(d){logEl.textContent+=d;logEl.scrollTop=logEl.scrollHeight;}};
+btn.onclick=async()=>{
+  btn.disabled=true; logEl.textContent="";
+  try{
+    if(!navigator.serial){log("这个浏览器不支持串口，请用 Chrome 打开本页。");btn.disabled=false;return;}
+    log("正在下载录音程序…");
+    const b64=await (await fetch("firmware.b64.txt")).text();
+    const data=atob(b64.trim());
+    log("程序就绪（"+data.length+" 字节）。请在弹窗里选 usbmodem 端口。");
+    const port=await navigator.serial.requestPort();
+    const transport=new Transport(port,true);
+    const loader=new ESPLoader({transport,baudrate:921600,terminal,enableTracing:false});
+    const chip=await loader.main();
+    log("已连接芯片："+chip+"，开始烧录，不要拔线…");
+    await loader.writeFlash({fileArray:[{data,address:0}],flashSize:"16MB",flashMode:"keep",flashFreq:"keep",eraseAll:false,compress:true,
+      reportProgress:(i,w,t)=>{fill.style.width=Math.round(w/t*100)+"%";}});
+    fill.style.width="100%";
+    log("烧录完成！正在重启板子…");
+    try{await loader.after("hard_reset",true);}catch(e){}
+    try{await transport.disconnect();}catch(e){}
+    log("✅ 成功。板子重启后会自动开始录音（前提是麦克风和 SD 卡已按接线图接好）。");
+    log("验证方法：录 1 分钟后按一下板上的 BOOT 键停止，拔 SD 卡插电脑，看有没有 REC0001.WAV。");
+  }catch(e){
+    log("❌ 出错："+(e&&e.message?e.message:e));
+    log("把上面几行截图发我。常见原因：选错端口、线只能充电、板子没插紧。");
+    btn.disabled=false;
+  }
+};
+</script>
+</body>
+</html>
