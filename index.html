@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.91 — English Learning</title>
+<title>WordNest V3.6.92 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -210,6 +210,18 @@ footer{text-align:center;color:#9a9a9a;font-size:12px;margin-top:25px;line-heigh
 .dstat .t{font-size:11px;color:#8a8a8a;margin-top:3px}
 .cropwrap{position:relative;width:100%;overflow:hidden;border-radius:12px;background:#111;touch-action:none;user-select:none;-webkit-user-select:none}
 .cropwrap img{display:block;width:100%;pointer-events:none}
+.wf{display:flex;align-items:center;justify-content:center;gap:14px;padding:26px 0 8px}
+.wfpage{position:relative;width:86px;height:104px;border:2px solid #111;border-radius:8px;padding:14px 10px;box-sizing:border-box;background:#fff}
+.wfpage span{display:block;height:6px;background:#d9d9de;border-radius:3px;margin-bottom:9px}
+.wfpage span.wfhl{background:#111;animation:wfhl 3.6s infinite}
+.wfframe{position:absolute;left:6px;right:6px;top:34px;height:22px;border:2px solid #111;border-radius:5px;animation:wffr 3.6s infinite}
+@keyframes wfhl{0%,35%{background:#d9d9de}50%,100%{background:#111}}
+@keyframes wffr{0%{opacity:0;transform:scale(1.25)}35%,100%{opacity:1;transform:scale(1)}}
+.wfarrow{font-size:20px;color:#999}
+.wfcard{width:76px;height:104px;border:2px solid #111;border-radius:10px;background:#f4f4f6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;animation:wfpop 3.6s infinite}
+.wfcard i{font-style:normal;font-size:11px;color:#888}
+.wfback{animation-delay:.5s}
+@keyframes wfpop{0%,55%{opacity:.25;transform:translateY(6px)}75%,100%{opacity:1;transform:none}}
 .cropbox{position:absolute;border:2.5px solid #111;box-shadow:0 0 0 9999px rgba(0,0,0,.45);border-radius:6px;cursor:move;touch-action:none}
 .crophandle{position:absolute;right:-14px;bottom:-14px;width:28px;height:28px;border-radius:50%;background:#111;color:#fff;font-size:16px;line-height:28px;text-align:center;cursor:nwse-resize;touch-action:none}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
@@ -296,6 +308,13 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 <button data-src="cancel" type="button">取消</button>
 </div>
 
+<div class="wf" aria-hidden="true">
+  <div class="wfpage"><span></span><span></span><span class="wfhl"></span><span></span><div class="wfframe"></div></div>
+  <div class="wfarrow">→</div>
+  <div class="wfcard"><b>word</b><i>原句 · 意思</i></div>
+  <div class="wfarrow">→</div>
+  <div class="wfcard wfback"><b>闪卡</b><i>到期复习</i></div>
+</div>
 <section id="ocrPanel" class="card hidden">
 <h2 style="margin-top:0">框选要识别的英文</h2>
 <div class="cropwrap" id="cropWrap">
@@ -422,7 +441,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.91 · 数据存本机</footer>
+<footer>WordNest V3.6.92 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -2886,7 +2905,8 @@ function quizDistractors(term, wantZh, answer){
   const aLen = String(answer || "").length;
   const consider = v => {
     if(!v || seen.has(v.toLowerCase())) return;
-    if(/[A-Za-z]{2,}/.test(v)) return; /* ECDICT junk like 到sapped */
+    if(wantZh && /[A-Za-z]/.test(v)) return; /* ECDICT junk: 到sapped, united 联合的 */
+    if(wantZh && /的意思是|人名|地名|姓氏/.test(v)) return;
     seen.add(v.toLowerCase());
     /* shape score: options should look alike — a six-character answer
        among one-character options gives itself away (his 2026-12-23
@@ -3110,9 +3130,21 @@ function quizPlaced(pi){
 }
 function quizBuildCheck(){
   const q = quizState; if(!q || q.answered || !q.bank) return;
-  const got = q.placed.map(bi => q.bank[bi].w.toLowerCase()).join(" ");
-  const want = q.buildWords.map(w => w.toLowerCase()).join(" ");
-  quizFinish(got === want, false);
+  const gotW = q.placed.map(bi => q.bank[bi].w.toLowerCase());
+  const wantW = q.buildWords.map(w => w.toLowerCase());
+  let ok = gotW.join(" ") === wantW.join(" ");
+  if(!ok){
+    /* A vocative ("o god") is grammatical at either end; accept the
+       moved form instead of only the stored order (2026-12-26). */
+    const voc = w => w[0] === "o" && w.length >= 3 ? 2 : 0;
+    const n1 = voc(wantW);
+    if(n1 && gotW.slice(-n1).join(" ") === wantW.slice(0, n1).join(" ")
+       && gotW.slice(0, -n1).join(" ") === wantW.slice(n1).join(" ")) ok = true;
+    const tail = wantW.slice(-2);
+    if(!ok && tail[0] === "o" && gotW.slice(0, 2).join(" ") === tail.join(" ")
+       && gotW.slice(2).join(" ") === wantW.slice(0, -2).join(" ")) ok = true;
+  }
+  quizFinish(ok, false);
   renderBuild();
 }
 function quizFinish(correct, revealed){
@@ -3334,7 +3366,7 @@ function renderLibrary(){
 }
 
 /* ================= Photo + crop + OCR ================= */
-const crop = {x: 0.1, y: 0.2, w: 0.8, h: 0.35}; /* fractions of displayed image */
+const crop = {x: 0.06, y: 0.42, w: 0.88, h: 0.16}; /* one line tall */ /* fractions of displayed image */
 let photoBmp = null; /* orientation-baked bitmap of the picked photo (canvas) */
 function layoutCropBox(){
   const wrap = document.getElementById("cropWrap");
