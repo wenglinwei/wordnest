@@ -61,19 +61,28 @@ btn.onclick=async()=>{
 
 document.getElementById('mon').onclick=async()=>{
   logEl.textContent="";
-  try{
-    const port=await navigator.serial.requestPort();
-    await port.open({baudRate:115200});
-    log("已连接。现在按一下板上的 RST 键，看下面显示什么。");
-    const reader=port.readable.getReader();
-    const dec=new TextDecoder();
-    while(true){
-      const {value,done}=await reader.read();
-      if(done)break;
-      logEl.textContent+=dec.decode(value);
-      logEl.scrollTop=logEl.scrollHeight;
-    }
-  }catch(e){log("检测窗口出错："+(e&&e.message?e.message:e));}
+  let port;
+  try{ port=await navigator.serial.requestPort(); }
+  catch(e){ log("没选端口。"); return; }
+  log("已连接。现在按一下板上的 RST 键，看下面显示什么（断开会自动重连）。");
+  while(true){
+    try{
+      if(!port.readable) await port.open({baudRate:115200});
+      const reader=port.readable.getReader();
+      const dec=new TextDecoder();
+      while(true){
+        const {value,done}=await reader.read();
+        if(done)break;
+        logEl.textContent+=dec.decode(value);
+        logEl.scrollTop=logEl.scrollHeight;
+      }
+      reader.releaseLock();
+    }catch(e){}
+    try{ await port.close(); }catch(e){}
+    await new Promise(r=>setTimeout(r,800));
+    const ports=await navigator.serial.getPorts();
+    if(ports.length) port=ports[ports.length-1];
+  }
 };
 </script>
 </body>
