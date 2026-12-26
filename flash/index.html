@@ -36,7 +36,7 @@ btn.onclick=async()=>{
   try{
     if(!navigator.serial){log("这个浏览器不支持串口，请用 Chrome 打开本页。");btn.disabled=false;return;}
     log("正在下载录音程序…");
-    const b64=await (await fetch("firmware.b64.txt")).text();
+    const b64=await (await fetch("firmware.b64.txt?v="+Date.now())).text();
     const data=atob(b64.trim());
     log("程序就绪（"+data.length+" 字节）。请在弹窗里选 usbmodem 端口。");
     const port=await navigator.serial.requestPort();
