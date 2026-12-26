@@ -26,10 +26,28 @@ function swr(req, cacheName) {
     return cached || network;
   }));
 }
+function netFirst(req) {
+  /* The page itself: network first (2.5s cap) so a new version shows
+     on the open that fetches it, cache fallback keeps offline opens
+     instant. He was two versions behind and could not tell why. */
+  return caches.open(SHELL).then(cache => {
+    const net = fetch(req).then(res => {
+      if (res && res.ok) cache.put(req, res.clone());
+      return res;
+    });
+    const timer = new Promise((_, rej) => setTimeout(rej, 2500));
+    return Promise.race([net, timer]).catch(() =>
+      cache.match(req).then(c => c || net));
+  });
+}
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET') return;
-  if (url.origin === self.location.origin) { e.respondWith(swr(e.request, SHELL)); return; }
+  if (url.origin === self.location.origin) {
+    const isPage = e.request.mode === 'navigate' || /\/(index\.html)?$/.test(url.pathname);
+    e.respondWith(isPage ? netFirst(e.request) : swr(e.request, SHELL));
+    return;
+  }
   if (/fonts\.(googleapis|gstatic)\.com|cdn\.jsdelivr\.net/.test(url.hostname))
     e.respondWith(swr(e.request, RUNTIME));
 });
