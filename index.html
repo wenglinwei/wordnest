@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.95 — English Learning</title>
+<title>WordNest V3.6.96 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -441,7 +441,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.95 · 数据存本机</footer>
+<footer>WordNest V3.6.96 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -1782,11 +1782,22 @@ function bookGroupSize(st){
 function nextBookGroup(st){
   const list = bookList(); if(!list) return [];
   const lib = loadLib(); const seen = st.seen || {};
+  const size = bookGroupSize(st);
+  /* Pre-designed thematic groups (2026-12-27): one story draws from
+     one meaning-cluster, never frequency neighbours. A group is
+     finished before the next begins; known words inside it skip. */
+  if(window.WN_BOOK && WN_BOOK.groups){
+    for(const g of WN_BOOK.groups){
+      const left = g.filter(w => !seen[w] && !lib[w]);
+      if(left.length) return left.slice(0, size);
+    }
+    return [];
+  }
   const out = [];
   for(const e of list){
     if(seen[e[0]] || lib[e[0]]) continue;
     out.push(e[0]);
-    if(out.length >= bookGroupSize(st)) break;
+    if(out.length >= size) break;
   }
   return out;
 }
@@ -2060,7 +2071,7 @@ function renderBook(){
   const total = list.length;
   const doneN = Object.keys(st.seen).length;
   const cardN = Object.values(st.seen).filter(v => v === 2).length;
-  let h = '<div class="small">已处理 ' + doneN + ' / ' + total + ' 词 · 已成卡 ' + cardN + ' 张（词表按词频排列，已跳过最基础的 ' + BOOK_SKIP + ' 个）</div>';
+  let h = '<div class="small">已处理 ' + doneN + ' / ' + total + ' 词 · 已成卡 ' + cardN + ' 张（按主题预先分组，每组 50 词）</div>';
   h += '<div class="field" style="margin-top:10px"><label>故事主题</label><select id="bookTheme" style="width:100%;border:1.5px solid #e5e7eb;border-radius:12px;padding:11px 12px;font-size:16px;background:#fff">' +
     ["随机","校园","职场","旅行","侦探","科幻","信仰生活（现代故事）"].map(x => '<option value="' + x + '"' + (st.theme === x ? " selected" : "") + ">" + x + "</option>").join("") + "</select></div>";
   h += '<div class="field" style="margin-top:10px"><label>每组词数</label><div>' +
@@ -2135,13 +2146,15 @@ function renderRangeNotes(){
     sp.after(note);
   });
 }
-let bookSwipe = null, bookDownOcc = null, bookDownX = 0, bookDownY = 0, bookDownPicked = false;
+let bookSwipe = null, bookDownOcc = null, bookDownX = 0, bookDownY = 0, bookDownPicked = false, bookDownBlank = false;
 document.addEventListener("pointerdown", e => {
   const sp = e.target && e.target.closest ? e.target.closest('[data-occ]') : null;
   bookSwipe = null;
   bookDownOcc = sp ? +sp.dataset.occ : null;
   bookDownPicked = sp ? (bookSel.has("w" + bookDownOcc) || occInRange(bookDownOcc)) : false;
   bookDownX = e.clientX; bookDownY = e.clientY;
+  bookDownBlank = !sp && !!(e.target && e.target.closest && e.target.closest(".storytext"))
+    && !(e.target.closest && e.target.closest("button"));
 });
 document.addEventListener("pointermove", e => {
   if(bookDownOcc === null) return;
@@ -2157,7 +2170,15 @@ document.addEventListener("pointermove", e => {
   const sp = elp && elp.closest ? elp.closest('[data-occ]') : null;
   if(sp && +sp.dataset.occ !== bookSwipe.cur){ bookSwipe.cur = +sp.dataset.occ; syncBookSelUI(); }
 }, {passive: true});
-["pointerup", "pointercancel"].forEach(ev => document.addEventListener(ev, () => {
+["pointerup", "pointercancel"].forEach(ev => document.addEventListener(ev, e => {
+  if(ev === "pointerup" && bookDownBlank && !bookSwipe && bookReviewIdx === null
+     && Math.abs(e.clientX - bookDownX) < 10 && Math.abs(e.clientY - bookDownY) < 10
+     && (bookRanges.length || bookSel.size)){
+    /* Tap blank space: cancel the whole selection at once. Tapping
+       individual words still cancels one by one (2026-12-27). */
+    bookRanges = []; bookSel = new Set(); syncBookSelUI();
+  }
+  bookDownBlank = false;
   if(bookSwipe){
     commitBookSwipe(Math.min(bookSwipe.start, bookSwipe.cur), Math.max(bookSwipe.start, bookSwipe.cur), bookSwipe.mode);
     bookSuppressAllUntil = Date.now() + 400; /* the tap that ends a swipe is not a tap */
