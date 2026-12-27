@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.94 — English Learning</title>
+<title>WordNest V3.6.95 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -441,7 +441,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.94 · 数据存本机</footer>
+<footer>WordNest V3.6.95 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -2898,6 +2898,8 @@ function quizDistractors(term, wantZh, answer){
     if(!v || seen.has(v.toLowerCase())) return;
     if(wantZh && /[A-Za-z]/.test(v)) return; /* ECDICT junk: 到sapped, united 联合的 */
     if(wantZh && /的意思是|人名|地名|姓氏/.test(v)) return;
+    if(!wantZh && !/^[a-z][a-z'-]*$/.test(v)) return;
+    if(!wantZh && !/[aeiouy]/.test(v)) return; /* cfc-style abbreviations */
     seen.add(v.toLowerCase());
     /* shape score: options should look alike — a six-character answer
        among one-character options gives itself away (his 2026-12-23
@@ -3035,7 +3037,21 @@ function buildQuiz(term, card, d){
   if(type === "choice-zh" && !zh) return null;
   const q = {type: type, term: term, zh: zh, sent: sent, cz: cz, answered: false, grade: null};
   if(type === "choice-zh"){
-    let dis = /\s/.test(term) ? phraseZhDistractors(zh) : [];
+    let dis = [];
+    if(/\s/.test(term)){
+      /* A clause-length answer needs clause-length options: other
+         phrase cards' own translations. Splicing 的-parts produced
+         ungrammatical options （使他们的你们） and dictionary glosses
+         beside a sentence translation give themselves away. */
+      const lib2 = loadLib();
+      dis = Object.keys(lib2).filter(t => t !== term && /\s/.test(t))
+        .map(t => shortZh((lib2[t].detail || {}).zh))
+        .filter(v => v && v !== zh && !/[A-Za-z]/.test(v))
+        .sort((a, b) => Math.abs(a.length - zh.length) - Math.abs(b.length - zh.length))
+        .slice(0, 3);
+      if(dis.length < 3 && zh.length <= 9)
+        dis = dis.concat(phraseZhDistractors(zh).filter(x => !dis.includes(x))).slice(0, 3);
+    }
     if(dis.length < 3)
       dis = dis.concat(quizDistractors(term, true, zh).filter(x => !dis.includes(x))).slice(0, 3);
     if(dis.length < 3) return null;
