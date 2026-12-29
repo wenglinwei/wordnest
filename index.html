@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.101 — English Learning</title>
+<title>WordNest V3.6.102 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -447,7 +447,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.101 · 数据存本机</footer>
+<footer>WordNest V3.6.102 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -1988,6 +1988,21 @@ function pickVerses(st){
   return picks;
 }
 async function generateBookStory(){
+  /* Pre-made story (2026-12-29 pilot): if this exact word set has a
+     frozen, proofed story, load it instantly - no interface call. */
+  const st0 = bookState();
+  if(st0.group && window.WN_BOOK && WN_BOOK.stories){
+    const key = (st0.group.words || []).join(",");
+    const pre = WN_BOOK.stories.find(e => e.words.join(",") === key);
+    if(pre){
+      st0.group.title = pre.title; st0.group.story = pre.story;
+      st0.group.zh = pre.zh; st0.group.missing = [];
+      saveBookState(st0);
+      bookSel = new Set(); bookRanges = [];
+      renderBook();
+      return;
+    }
+  }
   const s = aiSettings();
   if(!s.key){ toast("先在「设置 · AI」里填你的 API Key"); switchTab("settings"); return; }
   const st = bookState();
