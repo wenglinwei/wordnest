@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.100 — English Learning</title>
+<title>WordNest V3.6.101 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -447,7 +447,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.100 · 数据存本机</footer>
+<footer>WordNest V3.6.101 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -1761,19 +1761,11 @@ async function aiCallStream(prompt, temp, modelOverride, onChars){
     return out;
   }catch(e){ clearTimeout(idle); aiLastError = "连不上 AI 接口（网络或超时）"; return null; }
 }
-let proDead = false;
 async function aiRawPro(prompt, temp, timeoutMs){
-  const s = aiSettings();
-  const m = String(s.model || "");
-  const pro = (!proDead && /flash/i.test(m)) ? m.replace(/flash/i, "pro") : null;
-  if(pro){
-    /* Cap the Pro attempt at 50s: a hanging Pro plus a hanging
-       fallback plus the auto-retry stacked into minutes of spinner
-       (2026-12-29). One failure marks Pro dead for the session. */
-    const out = await aiCallStream(prompt, temp, pro, window.__genChars);
-    if(out !== null) return out;
-    proDead = true;
-  }
+  /* Pro tier unreachable from his phone (self-test 2026-12-29:
+     Flash answers, Pro never returns a first byte), so stories
+     stream on the configured model. Revisit Pro if the self-test
+     in settings ever shows it answering. */
   return aiCallStream(prompt, temp, null, window.__genChars);
 }
 /* In-context sense: the dictionary's first sense is often not what the
@@ -2002,13 +1994,13 @@ async function generateBookStory(){
   if(!st.group || !st.group.words) return;
   const words = st.group.words;
   const body = document.getElementById("bookBody");
-  if(body) body.innerHTML = '<div class="meaning"><span class="spin"></span><span id="genWait">正在用今天的 ' + words.length + ' 个词写故事（Pro 档，通常 20–50 秒）…</span></div>';
+  if(body) body.innerHTML = '<div class="meaning"><span class="spin"></span><span id="genWait">正在用今天的 ' + words.length + ' 个词写故事…</span></div>';
   const genT0 = Date.now(); window.__genN = 0;
   window.__genChars = n => { window.__genN = n; };
   const genTick = setInterval(() => {
     const el = document.getElementById("genWait");
     if(!el){ clearInterval(genTick); return; }
-    el.textContent = "正在写故事…已等 " + Math.round((Date.now() - genT0) / 1000) + " 秒" + (window.__genN ? "，已写 " + window.__genN + " 字" : "（Pro 档慢，高峰期排队更久）");
+    el.textContent = "正在写故事…已等 " + Math.round((Date.now() - genT0) / 1000) + " 秒" + (window.__genN ? "，已写 " + window.__genN + " 字" : "");
   }, 1000);
   const THEME_GUIDE = {"信仰生活（现代故事）": "Write in the pattern of a modern daily devotional in the spirit of Paul David Tripp's Everyday Gospel, as a story about an ordinary person of today. Structure: (1) an ordinary moment surfaces a surface problem; (2) beneath it, show the heart underneath - what this person is really trusting, loving, or worshipping instead of God (comfort, control, approval, success, being right, an easy life); the real problem is a heart problem, not only a behavior problem, and the character comes to see their own heart clearly; (3) Scripture speaks into that exact place, and the person rests in what God has done in Christ - grace received, not self-improvement achieved; (4) end quietly, with gratitude or one small concrete act of trust or obedience, never triumphalism. Tone: honest and confessional, warm, never preachy; no moral lecture at the end. Faith is the heart of the story, not decoration: prayer, Scripture, church community, forgiveness, or trusting God in trouble must drive what happens. Do NOT retell, adapt, or imitate any Bible story, biblical character, or biblical event; everyone in the story is an ordinary person of today."};
   const theme = st.theme && st.theme !== "随机" ? " " + (THEME_GUIDE[st.theme] || ("Theme: " + st.theme + ".")) : "";
