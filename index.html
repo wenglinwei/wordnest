@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.99 — English Learning</title>
+<title>WordNest V3.6.100 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -405,6 +405,12 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 <div id="diagOut" class="small" style="white-space:pre-line;margin-top:8px;line-height:1.9"></div>
 </div>
 <div class="card">
+<h2>🔧 AI 自检</h2>
+<div class="small">故事生成不出来时点「开始自检」：分别向 Flash 和 Pro 发一句最短的请求，量多久回、回什么。把结果截图发给我。</div>
+<div class="actions"><button class="secondary" id="aiDiagBtn">开始自检</button></div>
+<div id="aiDiagOut" class="small" style="white-space:pre-line;margin-top:8px;line-height:1.9"></div>
+</div>
+<div class="card">
 <h2>📊 内测报告</h2>
 <div class="small">这里记的是你使用 WordNest 的简单数字（打开天数、复习张数、新词来源），只存在这台手机里，不会自动上传。参加内测的话，点「复制报告」，粘贴发给邀请你内测的人就行。统计从这个版本开始，之前的没计入。</div>
 <div id="betaReport" class="small" style="white-space:pre-line;margin-top:8px;line-height:1.9"></div>
@@ -441,7 +447,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.99 · 数据存本机</footer>
+<footer>WordNest V3.6.100 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -4851,6 +4857,35 @@ async function runAudioDiag(){
   diagLine("系统声音数量：" + (("speechSynthesis" in window) ? speechSynthesis.getVoices().length : 0));
 }
 document.getElementById("diagBtn").addEventListener("click", runAudioDiag);
+document.getElementById("aiDiagBtn").addEventListener("click", async () => {
+  const out = document.getElementById("aiDiagOut");
+  const s = aiSettings();
+  if(!s.key){ out.textContent = "还没有填 API Key"; return; }
+  const base = (s.base || "https://api.openai.com/v1").replace(/\/+$/, "");
+  const models = [s.model || "gpt-4o-mini"];
+  if(/flash/i.test(models[0])) models.push(models[0].replace(/flash/i, "pro"));
+  out.textContent = "正在测…";
+  const lines = ["地址：" + base];
+  for(const m of models){
+    const t0 = Date.now();
+    try{
+      const actl = new AbortController();
+      const tm = setTimeout(() => actl.abort(), 60000);
+      const r = await fetch(base + "/chat/completions", {
+        method: "POST",
+        headers: {"Content-Type": "application/json", "Authorization": "Bearer " + s.key},
+        body: JSON.stringify({model: m, messages: [{role: "user", content: "Reply with exactly: OK"}], max_tokens: 8}),
+        signal: actl.signal
+      });
+      clearTimeout(tm);
+      const txt = await r.text();
+      lines.push(m + "：" + r.status + "，" + Math.round((Date.now() - t0) / 1000) + " 秒，" + txt.slice(0, 160));
+    }catch(e){
+      lines.push(m + "：连不上，" + Math.round((Date.now() - t0) / 1000) + " 秒（" + (e && e.name || e) + "）");
+    }
+    out.textContent = lines.join("\n");
+  }
+});
 document.getElementById("betaCopyBtn").addEventListener("click", copyBetaReport);
 try{ statOpen(); }catch(e){}
 renderBetaReport();
