@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.96 — English Learning</title>
+<title>WordNest V3.6.97 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -441,7 +441,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.96 · 数据存本机</footer>
+<footer>WordNest V3.6.97 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -1678,11 +1678,11 @@ async function aiLookup(term){
 }
 
 let aiLastError = "";
-async function aiCallRaw(prompt, temp, timeoutMs){
+async function aiCallRaw(prompt, temp, timeoutMs, modelOverride){
   const s = aiSettings();
   if(!s.key){ aiLastError = "还没有填 API Key"; return null; }
   const base = (s.base || "https://api.openai.com/v1").replace(/\/+$/, "");
-  const model = s.model || "gpt-4o-mini";
+  const model = modelOverride || s.model || "gpt-4o-mini";
   let actl = null, atimer = null;
   try{ actl = new AbortController(); atimer = setTimeout(() => actl.abort(), timeoutMs || 20000); }catch(e){}
   try{
@@ -1709,6 +1709,19 @@ async function aiChat(prompt, temp){
   try{ return JSON.parse(m[0]); }catch(e){ aiLastError = "AI 返回的格式不对"; return null; }
 }
 async function aiRaw(prompt, temp, timeoutMs){ return aiCallRaw(prompt, temp, timeoutMs); }
+/* Story writing uses the Pro tier (his 2026-12-29 call: quality is
+   what makes people keep reading; a few fen per story is fine).
+   Falls back to the configured model if Pro is unavailable. */
+async function aiRawPro(prompt, temp, timeoutMs){
+  const s = aiSettings();
+  const m = String(s.model || "");
+  const pro = /flash/i.test(m) ? m.replace(/flash/i, "pro") : null;
+  if(pro){
+    const out = await aiCallRaw(prompt, temp, timeoutMs, pro);
+    if(out !== null) return out;
+  }
+  return aiCallRaw(prompt, temp, timeoutMs);
+}
 /* In-context sense: the dictionary's first sense is often not what the
    word means in the sentence the user actually met it in. When an AI key
    is configured, ask the AI for the meaning IN that sentence and store
@@ -1953,14 +1966,14 @@ async function generateBookStory(){
   if(st.group && st.group.title) recentTitles.push(st.group.title);
   if(recentTitles.length)
     extra += " Recent stories were titled: " + recentTitles.join("; ") + ". Invent a clearly different situation and title.";
-  const coherence = " COHERENCE RULES: Plan one clear arc before writing - one person, one situation that develops, one turn, one quiet ending; every sentence must follow from the one before it. Spread the target words evenly through the story, never cluster several in one sentence, and let each target word do real work in its sentence (if a word does not fit the scene, adjust the scene detail, never force the word in). Vary sentence length; use concrete details (a place, an object, a small action) instead of abstract summary. Do not repeat the same sentence pattern or stock phrases. Read it back silently: if any sentence sounds like it was written only to contain a word, rewrite that sentence.";
+  const coherence = " COHERENCE RULES: Before writing, silently plan: one person with one concrete problem in the first two sentences (a hook the reader wants resolved), three beats where the problem develops by cause and effect, one turn, and an ending that pays off a detail planted near the start. Every sentence must follow from the one before it - because of it, or in spite of it, never merely after it. NOTHING may appear from nowhere: every object, person and place must be introduced before it is used (no gold star on the fridge unless we saw it there earlier). Show feelings and faith through action and dialogue only - never summarize them in abstract sentences (never write 'her faith was small but...'); let the reader feel it from what she does and says. Spread the target words evenly, never cluster several in one sentence, and let each do real work (if a word does not fit the scene, adjust the scene, never force the word). Vary sentence length; concrete details over abstract summary; no repeated sentence patterns or stock phrases. Read it back silently: if any sentence sounds written only to contain a word, or any object arrives unintroduced, rewrite that part.";
   const prompt = "You are a storyteller for a Chinese IELTS learner. Write one short, engaging story (" + (words.length * 10) + "-" + (words.length * 13) + " words, plain B1-level English apart from the target words) that naturally uses ALL of these target words (any natural form of each word counts): " + words.join(", ") + "." + theme + extra + coherence + " Reply in EXACTLY this format and nothing else:\nTITLE: <a short title>\nSTORY:\n<the story>\nZH:\n<the full Chinese translation of the story>";
-  let raw = await aiRaw(prompt, 0.8, 60000);
+  let raw = await aiRawPro(prompt, 0.8, 90000);
   if(raw === null){
     /* one automatic retry: transient network stalls are common */
     const body2 = document.getElementById("bookBody");
     if(body2) body2.innerHTML = '<div class="meaning"><span class="spin"></span>刚才没连上，正在自动重试一次…</div>';
-    raw = await aiRaw(prompt, 0.8, 60000);
+    raw = await aiRawPro(prompt, 0.8, 90000);
   }
   if(raw === null){ toast("故事生成失败：" + (aiLastError || "未知原因") + "。关掉 VPN 再试一次"); renderBook(); return; }
   const out = {title: "", story: "", zh: ""};
@@ -1975,7 +1988,7 @@ async function generateBookStory(){
      revises its own draft for flow. Costs one more call, still
      about a fen; kept only if it loses no target words. */
   if(body) body.innerHTML = '<div class="meaning"><span class="spin"></span>故事写好了，正在润色一遍…</div>';
-  const rev = await aiRaw("Revise this short English story so it reads naturally and flows as one coherent story. Keep: the same person, situation and ending; ALL of these words (any natural form): " + words.join(", ") + "; any quoted Bible verses word for word with their references; about the same length; plain B1 English apart from the target words. Fix stiff or forced sentences, remove repetition, make each sentence follow from the last. Reply in EXACTLY this format and nothing else:\nSTORY:\n<the revised story>\nZH:\n<the full Chinese translation>\n\nStory:\n" + out.story, 0.7, 60000);
+  const rev = await aiRawPro("Revise this short English story so it reads naturally and flows as one coherent story. Keep: the same person, situation and ending; ALL of these words (any natural form): " + words.join(", ") + "; any quoted Bible verses word for word with their references; about the same length; plain B1 English apart from the target words. Fix stiff or forced sentences, remove repetition, make each sentence follow from the last by cause and effect. Check specifically: (1) nothing appears from nowhere - introduce every object/person before use, or cut it; (2) delete abstract summary sentences about feelings or faith and replace them with a small action or a line of dialogue that shows it; (3) the ending must pay off something planted near the start. Reply in EXACTLY this format and nothing else:\nSTORY:\n<the revised story>\nZH:\n<the full Chinese translation>\n\nStory:\n" + out.story, 0.7, 60000);
   if(rev){
     const rparts = (rev.split(/STORY[:：]/)[1] || "").split(/\nZH[:：]/);
     const rStory = (rparts[0] || "").trim(), rZh = (rparts[1] || "").trim();
