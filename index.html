@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Archivo:wght@500;700;900&family=Archivo+Black&family=Nunito:wght@400;700;900&family=Fraunces:opsz,wght@9..144,600;9..144,900&display=swap" rel="stylesheet">
-<title>WordNest V3.6.108 — English Learning</title>
+<title>WordNest V3.6.109 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -524,7 +524,7 @@ body[data-theme="brutal"] nav button.active .ico{background:#ff2fb3;color:#fff}
 </div>
 </section>
 
-<footer>WordNest V3.6.108 · 数据存本机</footer>
+<footer>WordNest V3.6.109 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -725,12 +725,12 @@ async function healPhraseZh(){
   const s = aiSettings(); if(!s.key) return;
   const lib = loadLib(); let changed = false, n = 0;
   for(const term of Object.keys(lib)){
-    if(n >= 3) break;
+    if(n >= 5) break;
     const d = lib[term].detail || {};
-    if(!/\s/.test(term) || !d.zh || d.zhAi) continue;
+    if(!/\s/.test(term) || !d.zh || (d.zhAi && !/订婚|图案/.test(d.zh))) continue;
     n++;
     const ctx = d.ctxSentence || d.example || term;
-    const raw = await aiRaw("Translate ONLY the selected English part into natural, idiomatic Chinese, as it means in its sentence. Translate the sense, not word by word: metaphors and idioms must become natural Chinese (e.g. 'trapped in the old account' is about keeping a ledger of past wrongs, not a bank account). Reply with the Chinese translation only.\nSentence: " + ctx + "\nSelected part: " + term, 0.2, 20000);
+    const raw = await aiRaw("Translate ONLY the selected English part into natural, idiomatic Chinese, as it means in its sentence. Translate the sense, not word by word: metaphors and idioms must become natural Chinese (e.g. 'trapped in the old account' is about keeping a ledger of past wrongs, not a bank account). Watch false friends in context: 'engagement letter' with a client is a professional engagement letter, not an engagement-to-marry letter. Reply with the Chinese translation only.\nSentence: " + ctx + "\nSelected part: " + term, 0.2, 20000);
     if(raw && raw.trim()){
       d.zh = raw.trim().replace(/^["「『]|["」』]$/g, "");
       d.zhAi = 1; lib[term].detail = d; changed = true;
@@ -2029,7 +2029,7 @@ async function bookZhFetch(text){
   const s = aiSettings();
   if(s.key){
     const ctx = (bookSents || []).find(x => x.includes(text.replace(/\s+/g, " ").trim().slice(0, 24))) || "";
-    const raw = await aiRaw("Translate ONLY the selected English part into natural, idiomatic Chinese, as it means in its sentence. Translate the sense, not word by word: metaphors and idioms must become natural Chinese (e.g. 'trapped in the old account' is about keeping a ledger of past wrongs, not a bank account). Reply with the Chinese translation only, no quotes, no explanation.\nSentence: " + (ctx || text) + "\nSelected part: " + text, 0.2, 20000);
+    const raw = await aiRaw("Translate ONLY the selected English part into natural, idiomatic Chinese, as it means in its sentence. Translate the sense, not word by word: metaphors and idioms must become natural Chinese (e.g. 'trapped in the old account' is about keeping a ledger of past wrongs, not a bank account). Watch false friends in context: 'engagement letter' with a client is a professional engagement letter, not an engagement-to-marry letter. Reply with the Chinese translation only, no quotes, no explanation.\nSentence: " + (ctx || text) + "\nSelected part: " + text, 0.2, 20000);
     if(raw) zh = raw.trim().replace(/^["「『]|["」』]$/g, "");
   }
   if(!zh){ try{ zh = await translateText(text, "en", "zh-CN"); }catch(e){} }
@@ -2946,6 +2946,7 @@ function startReview(onlyTerm){
   nextCard();
 }
 function nextCard(){
+  hideGloss();
   const el = document.getElementById("session");
   if(!session || !session.queue.length){
     const s = session ? session.stats : {again:0, hard:0, good:0, easy:0};
@@ -3030,7 +3031,7 @@ async function showGloss(word, el){
 }
 document.addEventListener("click", e => {
   const t = e.target;
-  if(t && t.closest && (t.closest(".gw") || t.closest("#glossPop") || t.closest(".revcard"))) return;
+  if(t && t.closest && (t.closest(".gw") || t.closest("#glossPop"))) return;
   hideGloss();
 });
 function sentHtml(sent, term){
