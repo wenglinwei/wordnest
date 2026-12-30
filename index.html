@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
-<title>WordNest V3.6.102 — English Learning</title>
+<title>WordNest V3.6.103 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -263,6 +263,39 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 #srcPop button:active{background:#f5f5f5}
 .donecard{background:#f4f4f4;border:1px solid #e7e7e7;border-radius:16px;padding:16px 18px;margin:12px 0;color:#111}
 .donecard .secondary{background:#fff}
+/* Themes (2026-12-30, from his reference boards): whole-app style
+   switch. Classic stays default; overrides only, layout untouched. */
+body[data-theme="brutal"]{background:#f5efdc}
+body[data-theme="brutal"] .card{background:#fffdf4;border:2.5px solid #111;border-radius:6px;box-shadow:5px 5px 0 #111}
+body[data-theme="brutal"] button{background:#ffcf00;color:#111;border:2.5px solid #111;border-radius:6px;box-shadow:3px 3px 0 #111}
+body[data-theme="brutal"] button.secondary{background:#00c2cb;color:#111}
+body[data-theme="brutal"] nav{background:#f5efdc;border-top:2.5px solid #111}
+body[data-theme="brutal"] nav button.active .ico{background:#ff2fb3;color:#fff;border:2px solid #111;border-radius:8px}
+body[data-theme="brutal"] .chip,body[data-theme="brutal"] .bilbtn{border:2px solid #111;border-radius:6px;background:#fff}
+body[data-theme="brutal"] .sel{box-shadow:0 0 0 3px #ff2fb3}
+body[data-theme="sunny"]{background:#fdf6e9}
+body[data-theme="sunny"] .card{background:#fffdf8;border:1px solid #f3e3c2;border-radius:22px;box-shadow:0 4px 18px rgba(240,180,60,.14)}
+body[data-theme="sunny"] button{background:#ffb020;color:#3a2a00;border-radius:999px}
+body[data-theme="sunny"] button.secondary{background:#fdeecb;color:#7a5a00}
+body[data-theme="sunny"] nav{background:#fffaf0;border-top:1px solid #f3e3c2}
+body[data-theme="sunny"] nav button.active .ico{background:#ffb020;color:#fff}
+body[data-theme="sunny"] .sel{box-shadow:0 0 0 3px #ffb020}
+body[data-theme="bloom"]{background:#f7f1e3}
+body[data-theme="bloom"] .card{background:#fdfaf2;border:1.5px solid #d8cbb2;border-radius:14px;box-shadow:0 3px 0 #e8dcc4}
+body[data-theme="bloom"] button{background:#f04e8c;color:#fff;border-radius:999px}
+body[data-theme="bloom"] button.secondary{background:#e3ecdd;color:#33512e}
+body[data-theme="bloom"] nav{background:#fbf6ea;border-top:1.5px solid #d8cbb2}
+body[data-theme="bloom"] nav button.active .ico{background:#f04e8c;color:#fff}
+body[data-theme="bloom"] .sel{box-shadow:0 0 0 3px #f04e8c}
+body[data-theme="night"]{background:#141414;color:#eee}
+body[data-theme="night"] .card{background:#1e1e1e;border-color:#333;color:#eee}
+body[data-theme="night"] button{background:#eee;color:#111}
+body[data-theme="night"] button.secondary{background:#333;color:#eee}
+body[data-theme="night"] nav{background:#141414;border-top-color:#333}
+body[data-theme="night"] nav button{color:#eee}
+body[data-theme="night"] nav button.active .ico{background:#eee;color:#111}
+.themeRow{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.themeBtn{flex:1;min-width:96px;padding:12px 6px;font-size:14px}
 </style>
 </head>
 <body>
@@ -385,6 +418,17 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 <div class="actions"><button id="aiSaveBtn">保存</button></div>
 </div>
 <div class="card">
+<h2>🎨 界面风格</h2>
+<div class="small">整站换装，数据和功能不变。点一个试试，不喜欢随时换回来。</div>
+<div class="themeRow">
+<button class="secondary themeBtn" data-theme-pick="classic">经典黑白</button>
+<button class="secondary themeBtn" data-theme-pick="brutal">新粗野</button>
+<button class="secondary themeBtn" data-theme-pick="sunny">暖阳手账</button>
+<button class="secondary themeBtn" data-theme-pick="bloom">花园纸感</button>
+<button class="secondary themeBtn" data-theme-pick="night">深色夜间</button>
+</div>
+</div>
+<div class="card">
 <h2>🗣 云端语音（可选）</h2>
 <div class="small">填微软 Azure 语音服务的 Key 后，朗读改用真人感神经语音；没填或连不上时自动退回现在的发音。Key 只存本机。免费层每月 50 万字符，个人用不完。</div>
 <div class="field"><label>语音 Key</label><input id="ttsKey" type="password" placeholder="Azure Speech Key"></div>
@@ -447,7 +491,7 @@ textarea{width:100%;border:1.5px solid #e5e5e5;border-radius:10px;padding:11px 1
 </div>
 </section>
 
-<footer>WordNest V3.6.102 · 数据存本机</footer>
+<footer>WordNest V3.6.103 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -2088,13 +2132,31 @@ function bilingualBtnHtml(){
 function renderBilingualNotes(){
   document.querySelectorAll(".bksentzh").forEach(n => n.remove());
   if(!bookBilingual || !bookCurZh) return;
-  const zhSents = (String(bookCurZh).match(/[^。！？…]+[。！？…]*["」』）)]?/g) || []).map(s => s.trim()).filter(Boolean);
-  if(zhSents.length !== bookSents.length){
-    /* Sentence counts differ: pairing would drift, so the whole
-       translation goes under the story instead. */
-    const st = document.querySelector(".storytext");
-    if(st){ const d = document.createElement("div"); d.className = "bksentzh"; d.style.marginTop = "12px"; d.textContent = bookCurZh; st.after(d); }
-    return;
+  let zhSents = (String(bookCurZh).match(/[^。！？…]+[。！？…]*["」』）)]?/g) || []).map(s => s.trim()).filter(Boolean);
+  /* One English sentence, one Chinese sentence (his 2026-12-30):
+     when counts differ, merge or split the Chinese by clauses so
+     pairing never falls back to a block under the story. */
+  const target = bookSents.length;
+  if(zhSents.length > target){
+    const merged = []; let i = 0;
+    for(let k = 0; k < target; k++){
+      const take = Math.round((k + 1) * zhSents.length / target) - i;
+      merged.push(zhSents.slice(i, i + Math.max(1, take)).join(""));
+      i += Math.max(1, take);
+    }
+    zhSents = merged;
+  }else if(zhSents.length < target && zhSents.length){
+    const clauses = [];
+    zhSents.forEach(z => (z.match(/[^，、；：]+[，、；：。！？…]?/g) || [z]).forEach(c => clauses.push(c.trim())));
+    if(clauses.length >= target){
+      const merged = []; let i = 0;
+      for(let k = 0; k < target; k++){
+        const take = Math.round((k + 1) * clauses.length / target) - i;
+        merged.push(clauses.slice(i, i + Math.max(1, take)).join(""));
+        i += Math.max(1, take);
+      }
+      zhSents = merged;
+    }
   }
   const lastOccOfSent = {};
   bookOcc.forEach((o, i) => { lastOccOfSent[o.sent] = i; });
@@ -4864,6 +4926,13 @@ async function runAudioDiag(){
   diagLine("系统声音数量：" + (("speechSynthesis" in window) ? speechSynthesis.getVoices().length : 0));
 }
 document.getElementById("diagBtn").addEventListener("click", runAudioDiag);
+function applyTheme(t){
+  if(t && t !== "classic") document.body.dataset.theme = t;
+  else delete document.body.dataset.theme;
+  try{ localStorage.setItem("wordnest_theme", t || "classic"); }catch(e){}
+}
+try{ applyTheme(localStorage.getItem("wordnest_theme") || "classic"); }catch(e){}
+document.querySelectorAll("[data-theme-pick]").forEach(b => b.addEventListener("click", () => applyTheme(b.dataset.themePick)));
 document.getElementById("aiDiagBtn").addEventListener("click", async () => {
   const out = document.getElementById("aiDiagOut");
   const s = aiSettings();
