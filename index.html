@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Archivo:wght@500;700;900&family=Archivo+Black&family=Nunito:wght@400;700;900&family=Fraunces:opsz,wght@9..144,600;9..144,900&display=swap" rel="stylesheet">
-<title>WordNest V3.6.109 — English Learning</title>
+<title>WordNest V3.6.111 — English Learning</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#fff;color:#111;font-family:'Space Mono','Sarasa Mono SC',ui-monospace,'SF Mono',Menlo,'PingFang SC','Helvetica Neue',sans-serif;font-size:14px;-webkit-font-smoothing:antialiased}
@@ -329,6 +329,29 @@ body[data-theme] nav button:not(.active){background:none}
 body[data-theme="brutal"] nav button{background:none;box-shadow:none;border:none}
 body[data-theme="brutal"] nav button .ico{border:2.5px solid #111;border-radius:8px;background:#ffcf00;color:#111;box-shadow:3px 3px 0 #111}
 body[data-theme="brutal"] nav button.active .ico{background:#ff2fb3;color:#fff}
+/* Theme audit (2026-12-31): surfaces the .on constraint missed.
+   Night: gear icon, capture text box, selected/pre-marked tokens,
+   mark highlights and cloze blank were dark-on-dark or light-on-light.
+   Style picker now marks the current theme in every theme. */
+.themeBtn.on{background:#111 !important;color:#fff !important}
+body[data-theme="night"] .gearbtn{color:#eee}
+body[data-theme="night"] .gearbtn.active{background:#333}
+body[data-theme="night"] .captext,body[data-theme="night"] .panel,body[data-theme="night"] .revcard{background:#262626;border-color:#444;color:#eee}
+body[data-theme="night"] .donecard{background:#262626;border-color:#444;color:#eee}
+body[data-theme="night"] .tok.sel{background:#eee;color:#111}
+body[data-theme="night"] .tok.pre,body[data-theme="night"] mark{background:#444;color:#eee}
+body[data-theme="night"] .blank{border-bottom-color:#eee}
+body[data-theme="night"] #splash{background:#141414;color:#eee}
+body[data-theme="night"] #srcPop{background:#1e1e1e}
+body[data-theme="night"] #srcPop button{background:#1e1e1e;color:#eee;border-bottom-color:#333}
+body[data-theme="night"] .search{background:#262626}
+body[data-theme="night"] #q{color:#eee}
+#navMore{position:fixed;top:calc(10px + env(safe-area-inset-top));right:14px;z-index:70;background:var(--gearbg,#fff);border:1.5px solid #ddd;border-radius:50%;width:42px;height:42px;display:flex;align-items:center;justify-content:center;color:#111;box-shadow:0 2px 10px rgba(0,0,0,.08)}
+#moreMenu{position:fixed;right:14px;top:calc(60px + env(safe-area-inset-top));z-index:71}
+body[data-theme="brutal"] #navMore{background:#ffcf00;border:2.5px solid #111;border-radius:8px;box-shadow:3px 3px 0 #111}
+body[data-theme="sunny"] #navMore{background:#fff3d6;border-color:#f3e3c2;color:#7a5a00}
+body[data-theme="bloom"] #navMore{background:#fdfaf2;border-color:#d8cbb2;color:#33512e}
+body[data-theme="night"] #navMore{background:#262626;border-color:#444;color:#eee}
 </style>
 </head>
 <body>
@@ -524,7 +547,7 @@ body[data-theme="brutal"] nav button.active .ico{background:#ff2fb3;color:#fff}
 </div>
 </section>
 
-<footer>WordNest V3.6.109 · 数据存本机</footer>
+<footer>WordNest V3.6.111 · 数据存本机</footer>
 </div>
 
 <div id="welcome" class="welcome hidden">
@@ -3283,14 +3306,14 @@ function quizPromptHtml(q, d){
   if(q.type === "choice-cloze" || q.type === "cloze")
     return '<div style="font-size:19px;line-height:1.85">' + q.cz.html + '</div>' +
       (q.zh ? '<div class="small" style="margin-top:8px">' + escapeHtml(q.zh) + '</div>' : '') +
-      '<div class="hint" style="text-align:left;margin-top:10px">' + (q.type === "cloze" ? "把缺的词打出来" : "选出缺的词") + '</div>';
+      '';
   if(q.type === "listen")
     return '<div style="text-align:center;padding:8px 0 2px">' + speakBtn(q.sent, null) +
-      '<div class="hint">听这句，把缺的词打出来</div></div>' +
+      '</div>' +
       '<div style="font-size:19px;line-height:1.85;margin-top:8px">' + q.cz.html + '</div>';
   if(q.type === "build")
     return '<div style="font-size:21px;font-weight:800;line-height:1.6">' + escapeHtml(q.buildZh) + '</div>' +
-      '<div class="hint" style="text-align:left;margin-top:8px">点下面的词，拼出这句英文</div>' +
+      '' +
       '<div id="quizBuild"></div>';
   /* produce: Chinese meaning first, sentence as context hint */
   return '<div class="fc"><div style="font-size:26px;font-weight:800;line-height:1.5">' + escapeHtml(q.zh) + '</div>' +
@@ -3304,12 +3327,12 @@ function renderQuizFront(q, d){
     '<div class="card revcard">' + quizPromptHtml(q, d) +
     (q.options ? '<div class="qopts">' + q.options.map((o, i) =>
       '<button class="qopt" data-action="quiz-choice" data-i="' + i + '">' + escapeHtml(o) + '</button>').join("") + '</div>' : '') +
-    (typing ? '<div style="display:flex;gap:8px;margin-top:16px;align-items:center">' +
-      '<input id="quizType" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="打字作答" style="flex:1;min-width:0;border:1.5px solid #111;border-radius:999px;padding:11px 16px;font:inherit;font-size:16px;background:#fff;color:#111">' +
-      '<button class="pillbtn" data-action="quiz-check">核对</button></div>' : '') +
+    (typing ? '<div style="margin-top:16px">' +
+      '<input id="quizType" type="text" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="打字作答" style="width:100%;box-sizing:border-box;border:1.5px solid #111;border-radius:999px;padding:11px 16px;font:inherit;font-size:16px;background:#fff;color:#111">' +
+      '<button class="pillbtn" data-action="quiz-check" style="width:100%;margin-top:10px">核对</button></div>' : '') +
     '<div class="qmsg" id="quizMsg"></div>' +
     '<div id="quizNext"></div>' +
-    '<div class="hint" style="cursor:pointer" data-action="quiz-reveal">想不起来 · 看答案</div></div>' +
+    '<button class="secondary" data-action="quiz-reveal" style="width:100%;margin-top:10px">想不起来 · 看答案</button></div>' +
     '<div class="modes"><button class="modebtn" data-action="mode-speak">跟读</button></div>';
   renderGradeBar();
   const inp = document.getElementById("quizType");
@@ -3474,9 +3497,10 @@ function celebrate(big){
       const a = Math.random() * Math.PI * 2, sp = 2.4 + Math.random() * 6;
       ps.push({x: cx, y: cy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp - 2.4,
         life: 1, decay: (big ? 0.006 : 0.010) + Math.random() * 0.013, r: 1.8 + Math.random() * (big ? 4.2 : 2.8),
-        dark: Math.random() < 0.45, gold: big && Math.random() < 0.3,
+        col: ({"brutal":["#ffcf00","#111","#ff2fb3","#00c2cb"],"sunny":["#ffb020","#ff8a5c","#ffd66e","#7ac74f"],"bloom":["#f04e8c","#7a9a6d","#f6c6d8","#33512e"],"night":["#eee","#ffd66e","#8ecae6","#f6c6d8"]}[document.body.dataset.theme] || ["#111","#a3a3a3","#d4a017"])[Math.floor(Math.random() * 4)] || "#111",
         rot: Math.random() * 6.28, vr: (Math.random() - 0.5) * 0.3});
     }
+    try{ const AC = window.AudioContext || window.webkitAudioContext; if(AC){ const ac = celebrate._ac || (celebrate._ac = new AC()); const o = ac.createOscillator(), g = ac.createGain(); o.type = "triangle"; o.frequency.setValueAtTime(660, ac.currentTime); o.frequency.exponentialRampToValueAtTime(1320, ac.currentTime + 0.12); g.gain.setValueAtTime(0.06, ac.currentTime); g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + 0.25); o.connect(g); g.connect(ac.destination); o.start(); o.stop(ac.currentTime + 0.26); } }catch(e){}
     const t0 = performance.now();
     const frame = now => {
       ctx.clearRect(0, 0, cv.width, cv.height);
@@ -3485,7 +3509,7 @@ function celebrate(big){
         if(p.life <= 0) return; alive = true;
         p.x += p.vx; p.y += p.vy; p.vy += 0.085; p.vx *= 0.99; p.life -= p.decay;
         ctx.globalAlpha = Math.max(0, p.life);
-        ctx.fillStyle = p.gold ? "#d4a017" : (p.dark ? "#111" : "#a3a3a3");
+        ctx.fillStyle = p.col;
         if(big){ p.rot += p.vr; ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.rot);
           ctx.fillRect(-p.r, -p.r * 0.45, p.r * 2, p.r * 0.9); ctx.restore(); }
         else { ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); }
@@ -4968,6 +4992,7 @@ document.getElementById("diagBtn").addEventListener("click", runAudioDiag);
 function applyTheme(t){
   if(t && t !== "classic") document.body.dataset.theme = t;
   else delete document.body.dataset.theme;
+  document.querySelectorAll("[data-theme-pick]").forEach(b => b.classList.toggle("on", b.dataset.themePick === (t || "classic")));
   try{ localStorage.setItem("wordnest_theme", t || "classic"); }catch(e){}
 }
 try{ applyTheme(localStorage.getItem("wordnest_theme") || "classic"); }catch(e){}
